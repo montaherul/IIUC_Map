@@ -1,5 +1,21 @@
 (function () {
   const state = { config: null, user: null, socket: null };
+  const runtime = window.IIUC_RUNTIME_CONFIG || {};
+  const API_BASE = String(runtime.apiBaseUrl || window.IIUC_API_BASE || '').replace(/\/$/, '');
+  const SOCKET_URL = String(runtime.socketUrl || window.IIUC_SOCKET_URL || API_BASE || '').replace(/\/$/, '');
+
+  function apiUrl(path) {
+    if (/^https?:\/\//i.test(path)) return path;
+    return `${API_BASE}${path}`;
+  }
+
+  function isCrossOriginApi() {
+    if (!API_BASE) return false;
+    try { return new URL(API_BASE, window.location.href).origin !== window.location.origin; }
+    catch (_) { return false; }
+  }
+
+  function socketUrl() { return SOCKET_URL || undefined; }
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $$(sel, root) { return Array.from((root || document).querySelectorAll(sel)); }
@@ -34,7 +50,10 @@
     const headers = { 'X-Requested-With': 'fetch', ...(opts.headers || {}) };
     const hasBody = opts.body != null;
     if (hasBody && !(opts.body instanceof FormData) && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
-    const res = await fetch(path, { credentials: 'same-origin', ...opts, method, headers });
+    // Same-origin deployments keep "same-origin" cookies; a split deployment
+    // (static pages on Vercel, API elsewhere) must send credentials cross-site.
+    const credentials = isCrossOriginApi() ? 'include' : 'same-origin';
+    const res = await fetch(apiUrl(path), { credentials, ...opts, method, headers });
     let data = {};
     try { data = await res.json(); } catch (_) {}
     if (res.status === 401 || data.error?.code === 'UNAUTHORIZED') {
@@ -160,7 +179,8 @@
   function connectSocket(onUpdate) {
     if (!window.io || !state.user) { updateBadges(); return null; }
     if (state.socket) return state.socket;
-    const socket = window.io({ withCredentials: true, reconnectionAttempts: 8, timeout: 10000 });
+    const socketOpts = { withCredentials: true, reconnectionAttempts: 8, timeout: 10000 };
+    const socket = SOCKET_URL ? window.io(SOCKET_URL, socketOpts) : window.io(socketOpts);
     state.socket = socket;
     socket.on('connect', updateBadges);
     socket.on('disconnect', updateBadges);
@@ -171,6 +191,9 @@
     return socket;
   }
 
-  window.IIUC = { $, $$, esc, api, formObject, setNotice, noticeHtml, setLoading, loadConfig, loadSession, renderShell, roleHome, logout, connectSocket, state };
+  window.IIUC = {
+    $, $$, esc, api, apiUrl, isCrossOriginApi, socketUrl, formObject, setNotice, noticeHtml,
+    setLoading, loadConfig, loadSession, renderShell, roleHome, logout, connectSocket, state,
+  };
   window.api = api; window.$ = $; window.esc = esc; // compatibility for existing pages
 })();

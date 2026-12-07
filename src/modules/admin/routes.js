@@ -26,7 +26,9 @@ router.get('/stats', asyncHandler(async (req, res) => {
 }));
 
 // User management
-router.get('/users', asyncHandler(async (req, res) => ok(res, { users: listMeta(await svc.listUsers(req.query || {}), req) })));
+router.get('/users', asyncHandler(async (req, res) => {
+  ok(res, listMeta(await svc.listUsers(req.query || {}), req));
+}));
 router.post('/users', asyncHandler(async (req, res) => send(res, await svc.createUser(req.body || {}, req.user.id), 201)));
 router.get('/users/:id', asyncHandler(async (req, res) => {
   const item = await svc.getUser(req.params.id);
@@ -40,6 +42,8 @@ router.patch('/users/:id', asyncHandler(async (req, res) => {
   if (body.displayName != null || body.email != null) return send(res, await svc.updateUserDetails(req.params.id, body, req.user.id));
   return fail(res, 400, 'VALIDATION', 'Provide role, isActive, displayName or email');
 }));
+router.post('/users/:id/approve', asyncHandler(async (req, res) => send(res, await svc.approveUser(req.params.id, req.user.id))));
+router.post('/users/:id/reject', asyncHandler(async (req, res) => send(res, await svc.rejectUser(req.params.id, (req.body || {}).reason, req.user.id))));
 router.delete('/users/:id', asyncHandler(async (req, res) => send(res, await svc.setUserActive(req.params.id, false, req.user.id))));
 router.post('/users/:id/password-reset', asyncHandler(async (req, res) => {
   const r = await svc.resetUserPassword(req.params.id, req.user.id);
@@ -55,7 +59,18 @@ router.delete('/campus/:id', asyncHandler(async (req, res) => send(res, await sv
 
 // Markers management (admin can touch any marker)
 router.get('/markers', asyncHandler(async (req, res) => ok(res, { markers: listMeta(await svc.listMarkers(req.query || {}), req) })));
-router.patch('/markers/:id', asyncHandler(async (req, res) => send(res, await svc.updateMarker(req.params.id, req.body || {}, req.user.id))));
+router.get('/markers/:id', asyncHandler(async (req, res) => {
+  const item = await svc.getMarker(req.params.id);
+  if (!item) return fail(res, 404, 'NOT_FOUND', 'Marker not found');
+  ok(res, { item });
+}));
+router.patch('/markers/:id', asyncHandler(async (req, res) => {
+  const body = req.body || {};
+  if (body.isActive != null && Object.keys(body).length === 1) {
+    return send(res, await svc.markMarkerActive(req.params.id, !!body.isActive, req.user.id));
+  }
+  return send(res, await svc.updateMarker(req.params.id, body, req.user.id));
+}));
 router.delete('/markers/:id', asyncHandler(async (req, res) => {
   const active = req.query.active === '1' || req.query.active === 'true';
   return send(res, await svc.deactivateMarker(req.params.id, req.user.id, active));

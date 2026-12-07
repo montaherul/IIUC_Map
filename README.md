@@ -22,14 +22,18 @@ Edit `.env` before first run. At minimum set a strong `SESSION_SECRET`. For loca
 |---|---|---|
 | `NODE_ENV` | `development`/`production`/`test` | `development` |
 | `PORT`, `HOST` | HTTP bind | `3000`, `127.0.0.1` |
-| `BASE_URL`, `CORS_ORIGIN` | Client/socket origin | `http://localhost:3000` |
+| `BASE_URL`, `CORS_ORIGIN`/`CORS_ORIGINS` | Client/socket origin(s). Comma-separate for split deployment. | `http://localhost:3000` |
 | `SESSION_SECRET` | Session signing secret (required for real use) | replace |
-| `DATABASE_PATH` | SQLite DB path (relative to repo root) | `./backend/database/app.db` |
-| `SESSION_DB_PATH` | Session SQLite path | `./backend/database/sessions.db` |
+| `DATABASE_PATH` | SQLite DB path (relative to repo root) | `./data/app.db` |
+| `SESSION_DB_PATH` | Session SQLite path | `./data/sessions.db` |
+| `COOKIE_SAMESITE`, `COOKIE_SECURE`, `COOKIE_DOMAIN` | Cross-site session cookie controls | `lax`, auto, unset |
+| `SESSION_COOKIE_NAME` | Session cookie name | `connect.sid` |
 | `TRUST_PROXY` | Enable when behind TLS proxy | `0` |
 | `APP_NAME` | Public app name | `IIUC Live Campus Map` |
 | `REGISTRATION_ENABLED` | `1` allows `/register` and register API | `1` |
+| `STALE_SWEEP_MS` | Live-point stale sweep interval | `30000` |
 | `ADMIN_BOOTSTRAP_EMAIL/PASSWORD` | One-time bootstrap admin | local only |
+| `TILE_PROVIDER`, `TILE_ERROR_THRESHOLD`, `TILE_*` | Base-map provider and overrides | see `docs/MAP_TILES.md` |
 
 ## Run
 
@@ -60,12 +64,14 @@ Source, licence, filters, and limitations are documented in
 Useful scripts:
 
 - `npm run lint` — syntax checks (`node --check`) on key server/test files.
-- `npm test` — basic Node test harness (`tests/run.js`) using isolated temp SQLite DB/session store.
+- `npm test` — Node test harness (`tests/run.js`) using an isolated temp SQLite DB/session store (16 tests).
+- `npm run check:resources` — read-only resource/config/database snapshot for evidence (`docs/RESOURCE_EVIDENCE.md`).
 - `npm run check` — syntax check + tests.
 
 ## Authentication and API usage
 
-- Session auth uses HTTP-only cookie (`connect.sid`).
+- Session auth uses HTTP-only cookie (`connect.sid` by default).
+- Self-registration creates a **pending** account. An administrator must approve it before login succeeds; pending and rejected accounts cannot start a session.
 - Mutating API requests require header `X-Requested-With: fetch` (CSRF guard) and `Content-Type: application/json` for JSON bodies.
 - Rate limiting is applied to `/api` and stricter limits to login/register.
 - All API responses use `{ ok: true, data }` or `{ ok: false, error: { code, message } }`.
@@ -80,13 +86,33 @@ See `docs/API.md` for details.
 - Campus/map (auth): `GET/POST/PATCH/DELETE /api/v1/campus`
 - Categories (auth; admin manage): `GET/POST /api/v1/categories`
 - Markers (auth; owner/admin modify): `GET/POST/PATCH/DELETE /api/v1/markers`
-- Live location (auth): `GET/POST /api/v1/location/prefs`, `GET /api/v1/location/status`, `POST /api/v1/location/update`, `POST /api/v1/location/stop`, `GET /api/v1/location/visible`
-- Admin (admin role): `GET /api/v1/admin/stats|users|campus|categories|audit`, `PATCH /api/v1/admin/users/:id`, campus/category CRUD
+- Live location (auth): `GET/POST /api/v1/location/prefs`, `GET /api/v1/location/status`, `GET /api/v1/location/audience-candidates`, `POST /api/v1/location/update`, `POST /api/v1/location/pause`, `POST /api/v1/location/resume`, `POST /api/v1/location/stop`, `GET /api/v1/location/visible`
+- Admin (admin role): `GET /api/v1/admin/stats|users|campus|markers|categories|locations|settings|system-health|audit`, `PATCH /api/v1/admin/users/:id`, approval routes, campus/category/marker CRUD
 - Audit (admin): `GET /api/v1/audit`
+
+## Deployment
+
+Same-origin local use is the default. For the split deployment (static pages on Vercel, API/socket/SQLite on a Node host) see `docs/DEPLOYMENT.md` and `docs/SPLIT_DEPLOYMENT.md`. Client runtime API configuration lives in `public/js/config.js` and the `<meta name="iiuc-api-base">` tags in `public/pages/*.html`.
 
 ## Socket contract
 
 See `docs/SOCKET_CONTRACT.md`. Socket.IO uses the session cookie; unauthenticated sockets are rejected. Events include snapshots and `location:updated`/`location:removed` with audience-filtered delivery.
+
+## Documentation index
+
+- API contract: `docs/API.md`
+- Socket contract: `docs/SOCKET_CONTRACT.md`
+- Database schema and migrations: `docs/SCHEMA.md`
+- Campus GeoJSON contract: `docs/GEOJSON.md`
+- Base map tiles and provider policy: `docs/MAP_TILES.md`
+- Local/server deployment runbook: `docs/DEPLOYMENT.md`
+- Split deployment (Vercel + Node API): `docs/SPLIT_DEPLOYMENT.md`
+- Branch and merge rules: `docs/BRANCH_RULES.md`
+- Task board: `docs/TASK_BOARD.md`
+- Integration report: `docs/INTEGRATION_REPORT.md`
+- Demo script: `docs/DEMO_SCRIPT.md`
+- Resource/test evidence: `docs/RESOURCE_EVIDENCE.md`
+- Lead work plan: `docs/MONTAHERUL_WORK_PLAN.md`
 
 ## Privacy and limitations
 
@@ -95,5 +121,5 @@ See `docs/SOCKET_CONTRACT.md`. Socket.IO uses the session cookie; unauthenticate
 
 ## Notes
 
-- `backend/src/` contains an older/minimal scaffold; do not use it for runtime. Active implementation is under `src/`.
+- The active implementation is under `src/` and `public/`. The legacy `backend/` scaffold has been removed.
 - Do not commit `.env`, SQLite DBs, or secrets.

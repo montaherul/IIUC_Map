@@ -204,6 +204,95 @@ async function loginAs(port, email, password) {
     assert.ok(!loc, 'live location should be removed after disable');
   });
 
+  await test('registration: pending until an admin approves, then login succeeds', async () => {
+    const reg = await jsonReq(port, 'POST', '/api/v1/auth/register', {
+      email: 'pending@iiuc.test', password: 'Password123!', displayName: 'Pending User',
+      role: 'student', termsAccepted: true,
+    });
+    assert.strictEqual(reg.status, 200, JSON.stringify(reg.body));
+    assert.strictEqual(reg.body.data.pending, true);
+    assert.strictEqual(reg.body.data.user.approval_status, 'pending');
+    assert.strictEqual(reg.body.data.user.is_active, false);
+
+    const denied = await jsonReq(port, 'POST', '/api/v1/auth/login', { email: 'pending@iiuc.test', password: 'Password123!' });
+    assert.strictEqual(denied.status, 403);
+    assert.strictEqual(denied.body.error.code, 'REGISTRATION_PENDING');
+
+    const adminCookie = await loginAs(port, 'admin@iiuc.test', 'Password123!');
+    const uid = reg.body.data.user.id;
+    const approved = await jsonReq(port, 'POST', `/api/v1/admin/users/${uid}/approve`, {}, adminCookie);
+    assert.strictEqual(approved.status, 200);
+    assert.strictEqual(approved.body.data.item.approval_status, 'approved');
+    assert.strictEqual(approved.body.data.item.is_active, 1);
+
+    const loggedIn = await jsonReq(port, 'POST', '/api/v1/auth/login', { email: 'pending@iiuc.test', password: 'Password123!' });
+    assert.strictEqual(loggedIn.status, 200);
+  });
+
+  await test('selected audience: only explicitly named viewers can see the point', async () => {
+    const sharerId = await seedUser({ email: 'selector@iiuc.test', display_name: 'Selector', role: 'student' });
+    const allowedId = await seedUser({ email: 'allowed@iiuc.test', display_name: 'Allowed', role: 'student' });
+    const otherId = await seedUser({ email: 'other@iiuc.test', display_name: 'Other', role: 'student' });
+    const cookie = await loginAs(port, 'selector@iiuc.test', 'Password123!');
+
+    const prefs = await jsonReq(port, 'POST', '/api/v1/location/prefs', {
+      isSharing: true, audience: 'selected', durationMinutes: 30, selectedUserIds: [allowedId],
+    }, cookie);
+    assert.strictEqual(prefs.status, 200, JSON.stringify(prefs.body));
+    assert.deepStrictEqual(prefs.body.data.prefs.selectedUserIds, [allowedId]);
+
+    const upd = await jsonReq(port, 'POST', '/api/v1/location/update', { latitude: 22.47, longitude: 91.79, accuracy: 8 }, cookie);
+    assert.strictEqual(upd.status, 200);
+
+    const locSvc = require(path.join(root, 'src/modules/locations/service'));
+    const allowedView = await locSvc.listVisible({ id: allowedId, role: 'student' });
+    assert.ok(allowedView.some((r) => Number(r.userId) === Number(sharerId)), 'selected viewer should see the point');
+    const otherView = await locSvc.listVisible({ id: otherId, role: 'student' });
+    assert.ok(!otherView.some((r) => Number(r.userId) === Number(sharerId)), 'unselected viewer must not see the point');
+
+    // Selected data must go to personal rooms, never a shared aud:selected room.
+    const { emitLocationUpdate } = require(path.join(root, 'src/modules/locations/delivery'));
+    const rooms = [];
+    const fakeIo = { to(room) { rooms.push(room); return { emit() {} }; }, emit() {} };
+    const prefsRow = await get('SELECT * FROM sharing_preferences WHERE user_id=?', [sharerId]);
+    const locRow = await get('SELECT * FROM live_locations WHERE user_id=?', [sharerId]);
+    await emitLocationUpdate(fakeIo, { id: sharerId, display_name: 'Selector', role: 'student' }, locRow, prefsRow);
+    assert.deepStrictEqual(rooms, [`user:${allowedId}`]);
+  });
+
+  await test('pause/resume: point is removed on pause and restored on resume', async () => {
+    const uid = await seedUser({ email: 'pauser@iiuc.test', display_name: 'Pauser', role: 'student' });
+    const cookie = await loginAs(port, 'pauser@iiuc.test', 'Password123!');
+    const prefs = await jsonReq(port, 'POST', '/api/v1/location/prefs', { isSharing: true, audience: 'all_authenticated', durationMinutes: 30 }, cookie);
+    assert.strictEqual(prefs.status, 200);
+    const upd = await jsonReq(port, 'POST', '/api/v1/location/update', { latitude: 22.47, longitude: 91.79, accuracy: 9 }, cookie);
+    assert.strictEqual(upd.status, 200);
+    assert.ok(await get('SELECT * FROM live_locations WHERE user_id=?', [uid]));
+
+    const paused = await jsonReq(port, 'POST', '/api/v1/location/pause', {}, cookie);
+    assert.strictEqual(paused.status, 200);
+    assert.strictEqual(paused.body.data.prefs.is_sharing, 0);
+    assert.strictEqual(paused.body.data.prefs.paused, true);
+    assert.ok(!(await get('SELECT * FROM live_locations WHERE user_id=?', [uid])), 'pause should remove the live point');
+
+    const resumed = await jsonReq(port, 'POST', '/api/v1/location/resume', {}, cookie);
+    assert.strictEqual(resumed.status, 200);
+    assert.strictEqual(resumed.body.data.prefs.is_sharing, 1);
+    assert.strictEqual(resumed.body.data.prefs.audience, 'all_authenticated');
+  });
+
+  await test('stale sweep: points older than 60s are removed and reported', async () => {
+    const uid = await seedUser({ email: 'stale@iiuc.test', display_name: 'Stale', role: 'student' });
+    await run("UPDATE sharing_preferences SET is_sharing=1,audience='all_authenticated',updated_at=? WHERE user_id=?", [new Date().toISOString(), uid]);
+    await run('INSERT INTO live_locations(user_id,latitude,longitude,recorded_at,expires_at) VALUES (?,?,?,?,?)', [
+      uid, 22.47, 91.79, new Date(Date.now() - 120000).toISOString(), new Date(Date.now() + 3600000).toISOString(),
+    ]);
+    const locSvc = require(path.join(root, 'src/modules/locations/service'));
+    const reported = await locSvc.sweepStale();
+    assert.ok(reported.map(Number).includes(Number(uid)), 'sweep should report the stale user');
+    assert.ok(!(await get('SELECT * FROM live_locations WHERE user_id=?', [uid])), 'stale point should be deleted');
+  });
+
   await new Promise((resolve) => server.close(resolve));
   try { db.close(); } catch {}
   const failed = results.filter((r) => !r.ok);

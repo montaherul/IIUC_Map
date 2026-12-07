@@ -1,32 +1,72 @@
 ﻿# Known Limitations
 
-Current implementation status is a functional scaffold with partial PLAN2 coverage.
+Current implementation status: functional course/demo system with the full
+Montaherul lead/integration scope implemented. Remaining items are explicitly
+out of scope for the frozen contract or require external human action.
 
-## Product / PLAN2 gaps
-- Some PLAN2 UI pages exist as static files but are not fully wired to role-aware workflows (dashboard/profile/settings/live-location flows are partial).
-- Registration is immediate active account creation in current implementation; PLAN2 discusses approval workflows in places — approval/verification workflow is not fully implemented.
-- "Selected audience" sharing exists conceptually in plan, but backend audience model currently supports coarse audiences (`none/students/teachers/all_authenticated`); per-user selection is not implemented.
-- Advanced admin map picker, boundary GeoJSON editor, import/export, reports/notifications, and emergency modules are not implemented.
-- Public map preview without private GPS is not fully separated as a dedicated visitor-safe data path.
+## Resolved in this integration pass
+- Registration now creates a **pending, inactive** account. Admin approval is
+  required before login, and pending/rejected accounts are refused with specific
+  error codes. (Previously self-registration activated accounts immediately.)
+- `selected` audience is implemented end to end: recipient persistence,
+  validation, delivery only to `user:<id>` rooms, and clearing on stop/switch.
+- Pause/resume is implemented over both REST and Socket.IO, with the live point
+  removed on pause and republished on the next GPS update after resume.
+- Stale live points are swept server-side (60s cutoff) and removal is broadcast.
+- Legacy `backend/` scaffold removed; runtime is standardized on `src/`.
+- Unused `better-sqlite3` dependency removed.
+- Split deployment client support added (`public/js/config.js`, meta override,
+  cross-origin credentials, runtime socket URL).
+
+## Product / PLAN2 gaps (intentionally out of scope)
+- Advanced admin map picker, boundary GeoJSON editor, bulk import/export,
+  reports/notifications, QR deep links, and emergency modules are not built.
+- Dashboard/profile/settings/live-location pages are minimal; the map page is
+  the primary authenticated experience.
+- Public visitor preview is read-only campus data only; it never exposes GPS.
 
 ## Security / operations
-- CSRF protection is minimal (`X-Requested-With` on mutating API routes) and session-based; production should review SameSite/CSRF strategy, HTTPS, CSP, and origin policy.
-- Audit coverage is present for key admin/campus/marker/category actions but not exhaustive for every sensitive event.
-- No production migration framework beyond baseline schema apply/seed; schema evolution needs managed migrations.
-- `backend/src/` legacy scaffold remains in repo and can confuse maintenance; runtime should be standardized on `src/`.
+- CSRF protection is the `X-Requested-With` header guard plus session cookies;
+  a production deployment should add a token-based CSRF layer and a strict CSP.
+- Audit coverage spans login/admin/user/campus/marker/category/settings and
+  location lookups, but not literally every read event.
+- SQLite is suitable for a course deployment and modest traffic, not
+  high-concurrency production. Migrations are forward-only; take a backup before
+  deploying a release that adds one.
+- Rate limits use in-process memory; multiple API instances would need a shared
+  store.
 
 ## Data / realtime
-- SQLite is suitable for local/course deployment, not high-concurrency production.
-- Live location uses one latest row per user; good for privacy/latest-only but not for movement history (intentional).
-- Socket reconnect/re-auth behavior depends on session state; queued offline GPS replay is intentionally not implemented.
-- Geospatial boundary validation (GeoJSON) utilities exist in validation code but are not fully exposed as end-to-end admin features.
+- One latest live point per user (latest-only is intentional; no movement
+  history).
+- GPS updates are server-throttled to ~1/second; queued offline replay is
+  intentionally not implemented.
+- Socket reconnect relies on session state; clients refetch visible points on
+  reconnect.
 
-## Testing
-- `tests/run.js` provides basic API/service/socket-contract checks using isolated temp DB. It is not a full integration/browser/device GPS/network-capture suite required by PLAN2 acceptance.
-- Browser permission UX, Leaflet rendering, mobile behavior, packet captures, and deployment/network diagram evidence are manual/external deliverables not automated here.
+## Testing / evidence
+- `tests/run.js` covers API/service/socket-contract behavior in an isolated temp
+  database (16 tests). It is not a browser/device-GPS/network-capture suite.
+- Browser permission UX, Leaflet rendering, mobile behavior, packet captures,
+  and deployment/network diagrams are manual/external deliverables; templates
+  and checklists are provided in `docs/DEMO_SCRIPT.md` and
+  `docs/RESOURCE_EVIDENCE.md`.
+- A real Vercel deploy, a live server, remote branch pushes, PR review history,
+  and the final demo rehearsal require credentials and human action.
 
 ## Base map / tiles
-- The default `osm-standard` tile server (`tile.openstreetmap.org`) may return HTTP 403 "Access blocked" under OSM's tile usage policy (missing/blocked Referer, rate limiting, or blocked IP). The app mitigates this with a configurable provider registry, per-provider attribution, error-threshold handling, an offline canvas fallback, and a provider selector UI.
-- If `osm-standard` is blocked, switch to `osm-de` via `?tiles=osm-de`, the provider selector dropdown, or `TILE_PROVIDER=osm-de` in `.env`. For production (`map.lab`), configure a dedicated tile provider via `TILE_PROVIDER`/`TILE_URL_TEMPLATE`/`TILE_PROVIDERS_JSON` per that provider's policy; do not point production traffic at volunteer OSM servers.
-- Tiles are never bulk-downloaded, prefetched, or cached beyond normal browser behavior; attribution is always visible.
-
+- The default `osm-standard` tile server (`tile.openstreetmap.org`) is
+  best-effort interactive use only and can return HTTP 403 if the Referer is
+  missing/blocked or the client is rate-limited/blocked. The app mitigates this
+  with `Referrer-Policy: strict-origin-when-cross-origin`, a provider registry,
+  per-provider attribution, an error threshold, an offline canvas fallback, and
+  a manual retry button.
+- `osm-de` is a second policy-compliant choice. OSM France is excluded because
+  its policy requires public/no-login access, which conflicts with this
+  role-gated app.
+- For real production traffic, configure a dedicated commercial or
+  institution-hosted tile service via `TILE_PROVIDER`/`TILE_URL_TEMPLATE`/
+  `TILE_PROVIDERS_JSON`. Do not point production traffic at volunteer OSM
+  servers.
+- Tiles are never bulk-downloaded, prefetched, or cached beyond normal browser
+  behavior; attribution is always visible.

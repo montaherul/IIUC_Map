@@ -1,0 +1,40 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "version": 2,
+  "outputDirectory": "public",
+  "cleanUrls": true,
+  "trailingSlash": false,
+  "rewrites": [
+    { "source": "/", "destination": "/pages/index.html" },
+    { "source": "/login", "destination": "/pages/login.html" },
+    { "source": "/register", "destination": "/pages/register.html" },
+    { "source": "/map", "destination": "/pages/map.html" },
+    { "source": "/dashboard", "destination": "/pages/map.html" },
+    { "source": "/live-location", "destination": "/pages/map.html" },
+    { "source": "/profile", "destination": "/pages/map.html" },
+    { "source": "/settings", "destination": "/pages/map.html" },
+    { "source": "/admin", "destination": "/pages/admin.html" },
+    { "source": "/admin/dashboard", "destination": "/pages/admin/dashboard.html" },
+    { "source": "/admin/users", "destination": "/pages/admin/users.html" },
+    { "source": "/admin/campus", "destination": "/pages/admin/campus.html" },
+    { "source": "/admin/markers", "destination": "/pages/admin/markers.html" },
+    { "source": "/admin/categories", "destination": "/pages/admin/categories.html" },
+    { "source": "/admin/locations", "destination": "/pages/admin/locations.html" },
+    { "source": "/admin/logs", "destination": "/pages/admin/logs.html" },
+    { "source": "/admin/settings", "destination": "/pages/admin/settings.html" },
+    { "source": "/admin/system-health", "destination": "/pages/admin/system-health.html" }
+  ],
+  "headers": [
+    {
+      "source": "/js/config.js",
+      "headers": [{ "key": "Cache-Control", "value": "no-store" }]
+    },
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+      ]
+    }
+  ]
+}
