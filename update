@@ -1,0 +1,691 @@
+# **IIUC Live Campus Map — Complete Project Development Plan**
+
+[EvilBOT 😈]\: Now we're talking about a serious project. I checked your actual GitHub repository, including its README, implementation plans, and functional requirements document.
+
+My recommendation is to evolve this into a **realistic, interactive, 3D-feeling campus navigation platform**, not just a Leaflet map with a few pins.
+
+The existing repository already has a useful foundation:
+
+- Node.js + Express backend.
+- SQLite database.
+- Socket.IO real-time communication.
+- Leaflet + OpenStreetMap.
+- Authentication and role-based access.
+- GeoJSON campus data.
+- Student/teacher live-location sharing.
+- Admin dashboard and campus management.
+
+Your README also identifies `src/server.js` as the active server, rather than the older `backend/src/` scaffold. We should preserve that architecture instead of starting over.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://github.com\&sz=32)
+
+montaherul/IIUC_Map · GitHub+1
+
+
+
+**Current repository**
+
+montaherul / IIUC_Map · main branch
+
+Existing foundation
+
+[Open IIUC_Map repository](https://github.com/montaherul/IIUC_Map?utm_source=chatgpt.com)
+
+[Existing detailed functional plan](https://github.com/montaherul/IIUC_Map/blob/main/PLAN2.md?utm_source=chatgpt.com)
+
+[Existing technical documentation](https://github.com/montaherul/IIUC_Map/blob/main/README.md?utm_source=chatgpt.com)
+
+## **1. The visual target**
+
+[Babylon.js Digital Twins and IoT](https://images.openai.com/static-rsc-4/TPpZMa7EPE3phuRt_LK2lG4en95AG1Lj7_mf_Aqel-xD69af2Vr-MqgOP7JmeHOghlgiXNmCGbw_CT3qRlIBzM60uZJtpB92sT0PAPB5Zi647kCGZvynp9ZTxppECQnS8oHoV9iF_7k_6Sld2SQAUksKxmccD6XstF28RWY5MSs?purpose=inline)
+
+[欢迎你 | @2023级NWU新生，请查收这份报到指南_体检_西大_校区](https://images.openai.com/static-rsc-4/fVrtTkUvF_oTK6VetWOub8TpqkkX_2v0PhHAGp2mitqOs0lhZ1tCNNS39oRrRp8ywVrrgndD84PyCeq8f-bDWXYUT-Y-Wllxb19rXaDxoDp4JU9sM4nvR9FEyTAmVS0iDUs-XdRROoNi7KJEkBsfqnh1oep8D0m8P-LU_aZVn4c?purpose=inline)
+
+[University of Tennessee, Knoxville Launches Concept3D Interactive Map and Virtual Tour Platform](https://images.openai.com/static-rsc-4/sjrOY7uDISWaooxsJqgE4SoKBJfAId3YCDM0ZgBZvo0ZDklfBecG6KF0wCpIU896YW9IUG-RSYDXDuJWMZN-sIkm0d-CwqVhXQ5c-VpLnOcInebgr9fbBEw22bFJbYGCINiXKLDvC3xc_IVOjdWQOZcsv5uUA88kMKqXZR6WRPo?purpose=inline)
+
+17
+
+I want the final application to have four visual characteristics:
+
+1. Realistic satellite imagery.
+2. Buildings with identifiable footprints and, where data supports it, 3D extrusions.
+3. Clear campus roads, pedestrian paths, entrances and landmarks.
+4. A polished navigation interface with searchable locations and directions.
+
+**Important:** A realistic map must be built from real geographic data. A beautiful fabricated campus layout would not be an acceptable replacement for accurate IIUC geography.
+
+## **2. Recommended technology stack**
+
+I would keep your existing backend and upgrade the mapping frontend. Replacing everything with another framework would create unnecessary migration work.
+
+**Frontend**
+
+Recommended
+
+[MapLibre Tile: A Modern Vector Tile Format for Planet-Scale Geospatial Data | LavX News | LavX News](https://images.openai.com/static-rsc-4/lfdqJWrfjyeRbg-mtlXBS-eOaIPlIfNVUuB596h72fgtZmagNg1mB3tSr_VoGdK1jU8YOqA69M3dQb2R1Qb1oowWMtXbOcTfJizifYq26wPbLn9JnX90JY_DiPuBldmQGeYel6BkF-JkSQc5Xbmk-ljst524ki6I9eB-tA77L_A?purpose=inline)
+
+**MapLibre GL JS**
+
+GPU-powered interactive vector maps, 3D buildings, terrain and custom map styles
+
+[Official documentation](https://maplibre.org/maplibre-gl-js/docs/?utm_source=chatgpt.com)
+
+[React Logo, Interactive, JavaScript, Web Development, Library PNG](https://images.openai.com/static-rsc-4/Fl2k_M2MV9G60-G7WybCJohvSsz5vwqQsQppvr32F68EV081GHJtW9RJC9qzUmIyqYoKRib8QukYMDHeoi9S68vPmo6QWCkUSZ04wokMQon4iVyQtTjASZavNLZps_OHoxGIXYHG61QQxMlUTbtbDTcfPlPzUqtZndtSvw9CQCM?purpose=inline)
+
+**React + TypeScript**
+
+Component-based UI, reusable controls and maintainable map interface
+
+**UI and styling**
+
+- Tailwind CSS
+- shadcn/ui
+- Lucide icons
+- Framer Motion
+- TanStack Query
+
+  [Dasturlash Node.js kursi «Najot Ta'lim»](https://images.openai.com/static-rsc-4/ZSU2HmoZFSUhoRc4xBN3T1KtOWaF4qnInzSk_UItDnz8fTeO01K68bdougQy5uZ5LcL2D6tnTAIYfVo0oKR_kC1VByiJEpQyF3syxXigrdQ7Q0HlGgb795OCdbXmRRIoH--WQYA-lUI2icOUTRusf1RyHkTAeDi5kCY23yYNlE8?purpose=inline)
+
+  **Node.js + Express**
+
+  Preserve your current API and session architecture
+
+  **Database**
+- SQLite for the current single-server implementation.
+- PostgreSQL + PostGIS for production geospatial queries and concurrent workloads.
+- Redis only when multiple application instances require shared Socket.IO state.
+
+  **Real-time and deployment**
+- Socket.IO
+- Nginx or Caddy
+- Docker Compose
+- Ubuntu VPS
+- HTTPS / WSS
+
+### **Map engine decision**
+
+I recommend MapLibre over continuing with Leaflet as the primary renderer.
+
+| Capability            | Leaflet                   | MapLibre GL |
+| --------------------- | ------------------------- | ----------- |
+| 2D campus map         | Excellent                 | Excellent   |
+| Vector rendering      | Plugin-dependent          | Native      |
+| 3D building extrusion | Limited                   | Native      |
+| Terrain               | Plugin-dependent          | Supported   |
+| Custom 3D layers      | Limited                   | Supported   |
+| GPU rendering         | No primary WebGL renderer | WebGL       |
+
+MapLibre supports vector tiles, terrain, building extrusions and custom 3D layers.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://maplibre.org\&sz=32)
+
+MapLibre+2
+
+
+
+**Migration strategy:** Keep the existing Leaflet page working while developing the MapLibre experience separately. Switch the production map only after geographic and functional parity tests pass.
+
+## **3. Map data architecture — the most important part**
+
+Your repository already contains `data/iiuc-campus.geojson`, which is an excellent starting point. The README documents OpenStreetMap provenance and ODbL licensing.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://github.com\&sz=32)
+
+montaherul/IIUC_Map · GitHub
+
+
+
+But we need to distinguish three kinds of geographic information.
+
+Layer 1
+
+**Real geographic data**
+
+[Chem@UPatras – 1ο Αριστοτέλειο Συνέδριο Χημείας - My Upatras](https://images.openai.com/static-rsc-4/KIVaSJvRt6laTOfoPxCOeCKXvGOAj0j3-zQlrRmD0lCHVaE1R9Ha_F6C7V6B7p80hhHSXxwA2of-NwBXNKlSPLWQHKKHSfCqfbu7QHJJ2XeZwo5XDFAsIhSe5B0Xp78B6NTuUe769aUvPZ7PGNNpIavahWSJUEPXt3PinnaqQzU?purpose=inline)
+
+[my.upatras.gr](https://my.upatras.gr/chemupatras-1%CE%BF-%CE%B1%CF%81%CE%B9%CF%83%CF%84%CE%BF%CF%84%CE%AD%CE%BB%CE%B5%CE%B9%CE%BF-%CF%83%CF%85%CE%BD%CE%AD%CE%B4%CF%81%CE%B9%CE%BF-%CF%87%CE%B7%CE%BC%CE%B5%CE%AF%CE%B1%CF%82/?utm_source=chatgpt.com)
+
+- Campus boundary
+- Building footprints
+- Roads and walking paths
+- Entrances
+- Fields and parking
+- Natural features
+
+  Layer 2
+
+  **Verified IIUC information**
+
+  [Monash University Clayton Campus - Sir Louis Matheson Library - Education Snapshots](https://images.openai.com/static-rsc-4/RYZ5qDnw7eHS1S23P-Rkb-LCsYeDdzV-LK2IVOezcc18FK-RzpjazcQUJdjLDoXoYhtcXGk24i6r1Bw9vI2-7T6EAvj6iEF2nrY-ZiiAL5Mo2Yuyan6b-MIk02M0kqfkZc5LzwJ7_vyMpfN6GeRp93dF8phzKfiubwfurVD8hfA?purpose=inline)
+
+  [educationsnapshots.com](https://educationsnapshots.com/projects/5482/monash-university-clayton-campus-sir-louis-matheson-library/?utm_source=chatgpt.com)
+- Official building names
+- Department assignments
+- Building photographs
+- Floors and room numbers
+- Accessibility information
+
+  Layer 3
+
+  **Navigation intelligence**
+
+  [Wayfinding 2.0 - Learn more about Turn-By-Turn Wayfinding](https://images.openai.com/static-rsc-4/Br42PSNrgL9jMSQdyKqrd7nuwk2ggOZoWrv3CalEiTj_hGI5faymsE7k2xq9FEGHQbFT_9IGBEZvVaVz1IGP9Jvp2b7Al2rBnHhCaEvHu0g_Hywt-7kbLikNzVl28GhysAp6LXecVRV7hob8w0GGOrQUxe87fnS_LZKurOVmId4?purpose=inline)
+
+  [resources.concept3d.com](https://resources.concept3d.com/request-info_wayfinding-2.0?utm_source=chatgpt.com)
+- Walking routes
+- Nearest facilities
+- Building-to-building navigation
+- Live location
+- Search and route instructions
+
+### **Geographic data sources**
+
+| Source                     | What to obtain                                   |
+| -------------------------- | ------------------------------------------------ |
+| OpenStreetMap              | Buildings, roads, paths, POIs                    |
+| Satellite imagery provider | Real aerial/satellite backgrounds                |
+| IIUC official sources      | Building names and departments                   |
+| Campus survey              | Missing paths, entrances and building footprints |
+| Manual verification        | Floor information and accessibility              |
+
+A critical detail: satellite imagery and vector geographic data are separate products. We should overlay verified IIUC building footprints on the imagery rather than assume the imagery itself knows building names or heights.
+
+For realistic 3D, MapLibre can extrude building polygons using verified height attributes. Where actual heights are unknown, mark the model as estimated instead of presenting invented heights as measured data.
+
+**Tile hosting decision:** Use a properly licensed hosted vector-tile provider for the initial deployment. For a larger independent installation, evaluate self-hosted vector tiles. Do not bulk-download the public OSM standard raster tiles for offline packaging; its official policy prohibits that use.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://operations.osmfoundation.org\&sz=32)
+
+operations.osmfoundation.org+1
+
+
+
+## **4. Complete UI design**
+
+I would build six primary application areas.
+
+# **IIUC Campus Explorer**
+
+Proposed desktop interface
+
+**IIUC MAP**
+
+Online
+
+Search buildings, departments...
+
+Map layers
+
+Satellite · 3D · Paths
+
+Directions
+
+Walking navigation
+
+**Campus map preview**
+
+3D
+
+[Eskişehir Teknik Üniversitesi - Aday Öğrenci](https://images.openai.com/static-rsc-4/HsSjCeerNUaDzYfbr9be2f5jUP9qtW0K92xv9wynMgMDscgonsyWVsOEenmBAbwHURKLKdrWQKRQi2qUvU4RP7LxJ_gkID1Ma9DAvWd-ARRGpjhtUMatNet4Ncapr4FmOlevuynQHxZXnAfRTwn3XNy1CbdbJUfDCl52fSsCDS4?purpose=inline)
+
+[adayogrenci.eskisehir.edu.tr](https://adayogrenci.eskisehir.edu.tr/en?utm_source=chatgpt.com)
+
+Illustrative design reference, not verified IIUC imagery.
+
+Explore
+
+Search
+
+Directions
+
+Profile
+
+### **Page structure**
+
+| Page               | Main functionality               |
+| ------------------ | -------------------------------- |
+| `/`                | Landing page                     |
+| `/map`             | Main interactive map             |
+| `/explore`         | Categories and campus facilities |
+| `/directions`      | Walking navigation               |
+| `/live-location`   | Consent-based live sharing       |
+| `/dashboard`       | Student/teacher dashboard        |
+| `/profile`         | Profile and preferences          |
+| `/admin`           | Administrative dashboard         |
+| `/admin/campus`    | Building and POI management      |
+| `/admin/users`     | User management                  |
+| `/admin/analytics` | Aggregate usage statistics       |
+
+### **Main map layout**
+
+The main map should have:
+
+- Left panel: search, categories and saved places.
+- Center: large interactive map canvas.
+- Right drawer: selected building details.
+- Top bar: map search, layers and account.
+- Bottom controls: zoom, compass, locate me and 2D/3D.
+- Floating directions panel: origin, destination and walking route.
+
+On mobile, the left and right panels become expandable bottom sheets.
+
+## **5. Backend architecture**
+
+Your existing Express application should evolve into modular feature-based architecture.
+
+```
+IIUC_Map/
+│
+├── src/
+│   ├── server.js
+│   ├── app.js
+│   │
+│   ├── config/
+│   │   ├── env.js
+│   │   ├── database.js
+│   │   ├── map.config.js
+│   │   └── socket.config.js
+│   │
+│   ├── modules/
+│   │   ├── auth/
+│   │   │   ├── auth.routes.js
+│   │   │   ├── auth.controller.js
+│   │   │   ├── auth.service.js
+│   │   │   └── auth.validation.js
+│   │   │
+│   │   ├── campus/
+│   │   │   ├── campus.routes.js
+│   │   │   ├── campus.controller.js
+│   │   │   ├── campus.service.js
+│   │   │   └── campus.repository.js
+│   │   │
+│   │   ├── buildings/
+│   │   ├── categories/
+│   │   ├── markers/
+│   │   ├── navigation/
+│   │   ├── location/
+│   │   ├── search/
+│   │   ├── users/
+│   │   ├── admin/
+│   │   └── audit/
+│   │
+│   ├── middleware/
+│   │   ├── authentication.js
+│   │   ├── authorization.js
+│   │   ├── csrf.js
+│   │   ├── validation.js
+│   │   └── error-handler.js
+│   │
+│   ├── services/
+│   │   ├── socket.service.js
+│   │   ├── map-data.service.js
+│   │   ├── routing.service.js
+│   │   └── notification.service.js
+│   │
+│   └── utils/
+│
+├── frontend/
+│   ├── src/
+│   │   ├── app/
+│   │   ├── components/
+│   │   │   ├── layout/
+│   │   │   ├── map/
+│   │   │   ├── navigation/
+│   │   │   ├── search/
+│   │   │   └── ui/
+│   │   │
+│   │   ├── features/
+│   │   │   ├── authentication/
+│   │   │   ├── campus/
+│   │   │   ├── buildings/
+│   │   │   ├── directions/
+│   │   │   ├── live-location/
+│   │   │   ├── dashboard/
+│   │   │   └── administration/
+│   │   │
+│   │   ├── hooks/
+│   │   ├── services/
+│   │   ├── stores/
+│   │   ├── types/
+│   │   └── styles/
+│   │
+│   └── package.json
+│
+├── backend/
+│   └── database/
+│       ├── migrations/
+│       ├── seeds/
+│       └── backups/
+│
+├── data/
+│   ├── iiuc-campus.geojson
+│   ├── buildings.geojson
+│   ├── campus-boundary.geojson
+│   ├── pathways.geojson
+│   ├── poi.geojson
+│   └── provenance/
+│
+├── docs/
+│   ├── ARCHITECTURE.md
+│   ├── API.md
+│   ├── DATABASE.md
+│   ├── MAP_DATA.md
+│   ├── DEPLOYMENT.md
+│   └── PRIVACY_POLICY.md
+│
+├── tests/
+├── docker-compose.yml
+├── Dockerfile
+└── README.md
+```
+
+This is the target structure. We should migrate existing files incrementally, not blindly move or overwrite them.
+
+## **6. Database design**
+
+For the current SQLite implementation, preserve compatibility while designing the entities so they can migrate to PostgreSQL/PostGIS.
+
+| Table                | Responsibility                     |
+| -------------------- | ---------------------------------- |
+| users                | Student, teacher, admin            |
+| roles                | Role definitions                   |
+| buildings            | Campus buildings and geometry      |
+| building_floors      | Floor information                  |
+| rooms                | Classroom and room directory       |
+| categories           | Library, mosque, departments, etc. |
+| campus_locations     | Verified geographic locations      |
+| pathways             | Walking network                    |
+| markers              | User-submitted map points          |
+| live_locations       | Latest consented user location     |
+| location_preferences | Sharing permissions                |
+| favorites            | Saved locations                    |
+| route_reports        | Optional routing feedback          |
+| audit_logs           | Administrative activity            |
+
+### **Important building model**
+
+```
+{
+  "id": "building-001",
+  "name": "CSE Building",
+  "shortName": "CSE",
+  "category": "academic",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": []
+  },
+  "heightMeters": null,
+  "heightSource": null,
+  "verificationStatus": "pending",
+  "source": "survey",
+  "description": "",
+  "images": [],
+  "departments": ["Computer Science and Engineering"],
+  "floors": []
+}
+```
+
+This is an illustrative schema, not a claim that the building geometry or height has been verified.
+
+### **API design**
+
+Use your existing `/api/v1` convention.
+
+| Endpoint                           | Purpose                       |
+| ---------------------------------- | ----------------------------- |
+| `GET /api/v1/campus`               | Campus locations              |
+| `GET /api/v1/buildings`            | Building directory            |
+| `GET /api/v1/buildings/:id`        | Building details              |
+| `GET /api/v1/buildings/:id/floors` | Floor directory               |
+| `GET /api/v1/categories`           | Facility categories           |
+| `GET /api/v1/search?q=`            | Campus search                 |
+| `POST /api/v1/navigation/route`    | Walking route                 |
+| `GET /api/v1/navigation/nearby`    | Nearby facilities             |
+| `GET /api/v1/map/config`           | Map configuration             |
+| `GET /api/v1/map/geojson`          | Geographic features           |
+| `POST /api/v1/location/update`     | Consent-based location update |
+| `GET /api/v1/admin/stats`          | Administrative statistics     |
+
+All existing authentication, CSRF, authorization and error-response conventions should remain consistent.
+
+## **7. Real-time server architecture**
+
+**React + MapLibre clients**
+
+Student · Teacher · Admin
+
+**Nginx / HTTPS / WSS**
+
+**Node.js + Express + Socket.IO**
+
+REST APIs · Authentication · Events · Permissions
+
+**Database**
+
+SQLite / PostGIS
+
+**Map data**
+
+GeoJSON / Vector tiles
+
+### **Socket.IO event design**
+
+- `location:updated`
+- `location:removed`
+- `location:status`
+- `marker:created`
+- `marker:updated`
+- `marker:removed`
+- `campus:updated`
+
+Only authorized users should receive live coordinates. The user must explicitly start sharing, select an audience and be able to pause or stop sharing.
+
+Do not create permanent location histories by default. Keep location expiration and stale-user handling on the server, not only in the browser.
+
+Your existing functional plan already specifies important protections such as consent, audience filtering, expiry and audit logging. We should preserve these.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://github.com\&sz=32)
+
+GitHub
+
+
+
+## **8. Server and hosting combinations**
+
+Here are three realistic deployment options.
+
+Recommended starting point
+
+**Option A — Single Ubuntu server**
+
+# **8 GB RAM**
+
+- Ubuntu Server
+- Node.js / Express
+- SQLite initially
+- Nginx
+- Socket.IO
+- Docker Compose
+- Hosted vector and satellite tiles
+
+Best for a university project, prototype and modest campus user base.
+
+Production upgrade
+
+**Option B — Dedicated application and database**
+
+- 4–8 GB application server
+- 4–8 GB PostgreSQL/PostGIS server
+- Redis if multiple real-time instances are needed
+- External tile provider or CDN
+
+Better for higher concurrency, richer geospatial queries and operational separation.
+
+Advanced infrastructure
+
+**Option C — Self-hosted map infrastructure**
+
+- Application server
+- PostgreSQL/PostGIS
+- Vector tile server
+- Satellite imagery provider
+- Object storage
+- CDN and monitoring
+
+Appropriate when you need more control over geographic data and map hosting. It also increases maintenance and storage requirements.
+
+My recommendation is Option A first, then migrate to Option B when measured traffic and database workload justify it.
+
+### **Campus geographic reference**
+
+## **9. Development roadmap**
+
+I recommend building in eight phases. Each phase should produce a working, testable increment.
+
+1. **Phase 1 — Repository audit and foundation**
+   - Audit all existing routes, database tables and frontend pages.
+   - Remove duplicate or obsolete scaffolding carefully.
+   - Establish frontend React + TypeScript.
+   - Set up API client, design system and responsive layout.
+   - Preserve existing authentication.
+
+   First priority
+2. **Phase 2 — Realistic campus map**
+   - Integrate MapLibre GL JS.
+   - Add satellite and vector styles.
+   - Import existing GeoJSON.
+   - Add campus boundaries, roads and buildings.
+   - Implement 2D/3D controls and building selection.
+   - Validate actual geographic coverage.
+3. **Phase 3 — Building intelligence**
+   - Building directory.
+   - Department information.
+   - Building photographs.
+   - Floor and room directory.
+   - Verified building entrances.
+   - Admin verification workflow.
+4. **Phase 4 — Search and navigation**
+   - Search by building, department and facility.
+   - Walking routes.
+   - Route instructions.
+   - Nearby facilities.
+   - Accessibility-aware routing where data is available.
+5. **Phase 5 — Authentication and live location**
+   - Student and teacher dashboards.
+   - Consent-based location sharing.
+   - Socket.IO integration.
+   - User visibility and expiration.
+   - Privacy and permission testing.
+6. **Phase 6 — Admin platform**
+   - Building CRUD.
+   - GeoJSON editor/importer.
+   - Marker moderation.
+   - User management.
+   - Audit logs.
+   - Geographic verification dashboard.
+7. **Phase 7 — Optimization**
+   - Map rendering performance.
+   - API caching.
+   - Database indexing.
+   - Mobile responsiveness.
+   - Error handling and accessibility.
+8. **Phase 8 — Deployment**
+   - Docker production configuration.
+   - HTTPS and WSS.
+   - Database backups.
+   - Monitoring.
+   - End-to-end tests.
+   - Production release.
+
+## **10. Quality and acceptance criteria**
+
+We should not declare the project complete simply because the map renders.
+
+| Area                | Acceptance criteria                                         |
+| ------------------- | ----------------------------------------------------------- |
+| Geographic accuracy | Buildings and paths checked against reliable sources        |
+| Satellite           | Correct campus coverage and attribution                     |
+| 3D                  | Actual footprint-based geometry; estimated heights labelled |
+| Search              | Correct results and map positioning                         |
+| Routing             | Valid paths through mapped walkways                         |
+| Authentication      | Server-side role enforcement                                |
+| Live location       | Explicit consent, visibility and expiry                     |
+| Admin               | Changes persisted and audited                               |
+| Performance         | Smooth map interaction on supported devices                 |
+| Deployment          | Backup, recovery and health checks                          |
+
+### **Testing structure**
+
+```
+tests/
+├── unit/
+│   ├── campus.service.test.js
+│   ├── routing.service.test.js
+│   └── location.service.test.js
+│
+├── integration/
+│   ├── auth.api.test.js
+│   ├── campus.api.test.js
+│   ├── buildings.api.test.js
+│   └── navigation.api.test.js
+│
+└── e2e/
+    ├── map.spec.js
+    ├── search.spec.js
+    ├── directions.spec.js
+    ├── admin.spec.js
+    └── location-sharing.spec.js
+```
+
+## **11. My proposed final technology decisions**
+
+| Component         | Decision                                   |
+| ----------------- | ------------------------------------------ |
+| Frontend          | React + TypeScript                         |
+| UI                | Tailwind + shadcn/ui                       |
+| Map renderer      | MapLibre GL JS                             |
+| Geographic format | GeoJSON                                    |
+| Map data          | OpenStreetMap + verified IIUC survey       |
+| Satellite         | Licensed imagery provider                  |
+| Backend           | Existing Node.js + Express                 |
+| Database          | SQLite initially, PostgreSQL/PostGIS later |
+| Real-time         | Socket.IO                                  |
+| Routing           | Campus pedestrian graph + A\*              |
+| Authentication    | Existing session-based authentication      |
+| Deployment        | Ubuntu + Docker + Nginx                    |
+| Testing           | Node test runner + Playwright              |
+
+## **12. How we should start implementing**
+
+I don't recommend immediately generating hundreds of files. First we need to understand the existing implementation and avoid breaking features that already work.
+
+**First development sprint: Repository audit + realistic map foundation.**
+
+The first deliverables should be:
+
+1. Existing project architecture and code audit.
+2. Current database schema and API inventory.
+3. Map data quality report for `iiuc-campus.geojson`.
+4. MapLibre integration plan.
+5. New professional React interface.
+6. Working 2D/3D campus map using actual available geographic data.
+
+### **One thing I need from you**
+
+Can you connect the GitHub integration so I can work directly with your repository rather than just giving you code snippets?
+
+I have suggested the GitHub connection in ChatGPT. Once connected, I can work with the actual project files, inspect existing implementations, and prepare changes against your repository.
+
+**Project direction**
+
+# **IIUC Digital Campus**
+
+A realistic, interactive, navigable digital representation of the IIUC permanent campus.
+
+Preserve existing backend
+
+Upgrade mapping engine
+
+**First milestone: Working realistic campus map**
+
+My strongest recommendation: prioritize geographic accuracy first, then visual realism, then navigation and live features. That sequence will give IIUC Map a genuinely useful foundation rather than just an attractive demonstration.
