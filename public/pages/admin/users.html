@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <meta name="iiuc-api-base" content="" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Admin · Users - IIUC Live Campus Map</title>
   <link rel="stylesheet" href="/css/app.css" />
@@ -52,6 +53,7 @@
             <label>Search<input id="fQ" placeholder="email or name" /></label>
             <label>Role<select id="fRole"><option value="">All</option><option>admin</option><option>teacher</option><option>student</option></select></label>
             <label>Status<select id="fActive"><option value="">All</option><option value="1">Active</option><option value="0">Inactive</option></select></label>
+            <label>Approval<select id="fApproval"><option value="">All</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select></label>
             <label>Limit<select id="fLimit"><option value="25">25</option><option value="50" selected>50</option><option value="100">100</option></select></label>
             <button class="primary" type="submit">Filter</button>
             <button type="button" id="fClear">Clear</button>
@@ -62,7 +64,7 @@
             <span id="fMeta" class="muted"></span>
           </div>
           <table id="usersTable">
-            <thead><tr><th>Email</th><th>Display name</th><th>Role</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Email</th><th>Display name</th><th>Role</th><th>Status</th><th>Approval</th><th>Created</th><th>Actions</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
@@ -70,7 +72,7 @@
     </div>
     <footer class="admin-footer">IIUC Live Campus Map &middot; Admin</footer>
   </div>
-  <script src="/js/app.js"></script>
+  <script src="/js/config.js"></script><script src="/js/app.js"></script>
   <script>
     const msg = $('#msg');
     function show(t, cls='status'){ msg.textContent=t; msg.className=cls; }
@@ -85,12 +87,13 @@
         $('#fQ').value = filters.q || '';
         $('#fRole').value = filters.role || '';
         $('#fActive').value = filters.active || '';
+        $('#fApproval').value = filters.status || '';
         $('#fLimit').value = String(limit);
         await loadUsers();
       } catch(e){ location.href='/login?next=/admin/users'; }
     }
     async function loadUsers(){
-      const q = { q: $('#fQ').value, role: $('#fRole').value, active: $('#fActive').value, limit: Number($('#fLimit').value), offset };
+      const q = { q: $('#fQ').value, role: $('#fRole').value, active: $('#fActive').value, status: $('#fApproval').value, limit: Number($('#fLimit').value), offset };
       const d = await api('/api/v1/admin/users?' + new URLSearchParams(q).toString());
       const body = d.data.users || d.data;
       limit = Number($('#fLimit').value);
@@ -98,13 +101,20 @@
       const tbody = $('#usersTable tbody');
       tbody.innerHTML = (body.items||[]).map(u=>{
         const active = !!u.is_active;
+        const approval = u.approval_status || 'approved';
+        const approvalBadge = approval === 'approved' ? 'ok' : (approval === 'pending' ? 'warn' : 'err');
+        const approvalActions = approval === 'pending'
+          ? '<button class="secondary approveBtn">Approve</button><button class="danger rejectBtn">Reject</button>'
+          : '';
         return `<tr>
           <td><code>${esc(u.email)}</code></td>
           <td>${esc(u.display_name)}</td>
           <td>${esc(u.role)}</td>
           <td><span class="badge ${active?'ok':'err'}">${active?'Active':'Inactive'}</span></td>
+          <td><span class="badge ${approvalBadge}">${esc(approval)}</span></td>
           <td class="muted" style="font-size:12px">${esc(u.created_at)}</td>
           <td class="actions" data-id="${u.id}">
+            ${approvalActions}
             <select class="roleSel"><option value="student" ${u.role==='student'?'selected':''}>student</option><option value="teacher" ${u.role==='teacher'?'selected':''}>teacher</option><option value="admin" ${u.role==='admin'?'selected':''}>admin</option></select>
             <button class="secondary roleSave">Save role</button>
             <button class="secondary toggleBtn">${active?'Deactivate':'Activate'}</button>
@@ -112,7 +122,7 @@
             <button class="danger delBtn">Delete</button>
           </td>
         </tr>`;
-      }).join('') || '<tr><td colspan="6" class="empty">No users found.</td></tr>';
+      }).join('') || '<tr><td colspan="7" class="empty">No users found.</td></tr>';
       $('#fMeta').textContent = `Showing ${body.offset + 1}&ndash;${body.offset + (body.items||[]).length} of ${body.total}`;
       $('#fPrev').disabled = offset <= 0;
       $('#fNext').disabled = offset + (body.items||[]).length >= body.total;
@@ -122,6 +132,22 @@
       items.forEach((u,i)=>{
         const row = $('#usersTable tbody tr:nth-child(' + (i+1) + ') .actions');
         const id = u.id;
+        const approveBtn = row.querySelector('.approveBtn');
+        if (approveBtn) approveBtn.onclick = async ()=>{
+          try{
+            await api(`/api/v1/admin/users/${id}/approve`,{method:'POST'});
+            await loadUsers(); show('Registration approved.','status ok');
+          } catch(e){ show(e.message,'status error'); }
+        };
+        const rejectBtn = row.querySelector('.rejectBtn');
+        if (rejectBtn) rejectBtn.onclick = async ()=>{
+          const reason = prompt('Reason for rejecting this registration (optional):', '');
+          if (reason === null) return;
+          try{
+            await api(`/api/v1/admin/users/${id}/reject`,{method:'POST',body:JSON.stringify({reason})});
+            await loadUsers(); show('Registration rejected.','status ok');
+          } catch(e){ show(e.message,'status error'); }
+        };
         row.querySelector('.roleSave').onclick = async ()=>{
           try{
             const role = row.querySelector('.roleSel').value;
@@ -167,12 +193,12 @@
     $('#filterForm').onsubmit = async (e)=>{
       e.preventDefault();
       offset = 0;
-      filters = { q:$('#fQ').value, role:$('#fRole').value, active:$('#fActive').value };
+      filters = { q:$('#fQ').value, role:$('#fRole').value, active:$('#fActive').value, status:$('#fApproval').value };
       limit = Number($('#fLimit').value);
       await loadUsers();
     };
     $('#fClear').onclick = async ()=>{
-      $('#fQ').value=''; $('#fRole').value=''; $('#fActive').value=''; filters={}; offset=0;
+      $('#fQ').value=''; $('#fRole').value=''; $('#fActive').value=''; $('#fApproval').value=''; filters={}; offset=0;
       await loadUsers();
     };
     $('#fPrev').onclick = async ()=>{ offset = Math.max(0, offset - limit); await loadUsers(); };

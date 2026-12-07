@@ -14,6 +14,7 @@ const LIMITS = {
   source: 300,
   reason: 500,
   audienceMax: 30,
+  selectedAudienceMax: 100,
   accuracyMaxMeters: 100000,
   expiryMaxDays: 1, // 24h default max; bounded sharing
   geoJsonMaxBytes: 200000,
@@ -103,7 +104,7 @@ function validateAudience(v, { allowNone = true, required = false } = {}) {
     if (required) throw new ValidationError('audience is required');
     return null;
   }
-  const s = String(v).trim().toLower();
+  const s = String(v).trim().toLowerCase();
   if (!AUDIENCES.has(s)) throw new ValidationError('audience is invalid');
   if (!allowNone && s === 'none') throw new ValidationError('audience is invalid');
   return s;

@@ -1,0 +1,30 @@
+[Unit]
+Description=IIUC Live Campus Map (API + Socket.IO + SQLite)
+Documentation=https://github.com/montaherul/IIUC_Map
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=iiucmap
+Group=iiucmap
+WorkingDirectory=/srv/iiuc-map/repo
+Environment=NODE_ENV=production
+EnvironmentFile=/srv/iiuc-map/repo/.env
+ExecStart=/usr/bin/node src/server.js
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+KillSignal=SIGTERM
+
+# Keep the service inside its own data directory and give it no extra privilege.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/iiuc-map/repo/data
+UMask=0077
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

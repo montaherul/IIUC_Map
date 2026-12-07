@@ -1,4 +1,4 @@
-﻿{
+{
   "name": "iiuc-live-campus-map",
   "version": "0.1.0",
   "private": true,
@@ -9,7 +9,8 @@
     "start": "node src/server.js",
     "migrate": "node scripts/migrate.js",
     "seed:campus": "node scripts/seed-iiuc-campus.js",
-    "lint": "node --check src/server.js && node --check src/config/env.js && node --check src/config/mapTiles.js && node --check src/sockets/index.js && node --check src/modules/locations/service.js && node --check src/modules/auth/service.js && node --check src/modules/admin/service.js && node --check tests/run.js",
+    "check:resources": "node scripts/check-resources.js",
+    "lint": "node --check src/server.js && node --check src/config/env.js && node --check src/config/mapTiles.js && node --check src/sockets/index.js && node --check src/modules/locations/service.js && node --check src/modules/locations/delivery.js && node --check src/modules/auth/service.js && node --check src/modules/admin/service.js && node --check scripts/check-resources.js && node --check tests/run.js",
     "test": "node tests/run.js",
     "check": "node --check src/server.js && node tests/run.js"
   },
@@ -18,7 +19,6 @@
   },
   "dependencies": {
     "bcrypt": "^5.1.1",
-    "better-sqlite3": "^11.10.0",
     "connect-sqlite3": "^0.9.18",
     "dotenv": "^16.6.1",
     "express": "^4.22.3",

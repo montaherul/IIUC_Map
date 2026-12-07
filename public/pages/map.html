@@ -1,7 +1,8 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <meta name="iiuc-api-base" content="" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>Map - IIUC Live Campus Map</title>
@@ -86,7 +87,11 @@
                 <option value="all_authenticated">All authenticated users</option>
                 <option value="students">Students/teachers/admin</option>
                 <option value="teachers">Teachers/admin</option>
+                <option value="selected">Selected people only</option>
               </select>
+            </label>
+            <label id="locSelectedWrap" hidden>Recipients
+              <select id="locSelectedUsers" multiple size="3" aria-label="People who can see your location"></select>
             </label>
             <label>Expiry
               <select id="locExpiry">
@@ -98,6 +103,8 @@
               </select>
             </label>
             <button id="locStart" class="primary">Start sharing</button>
+            <button id="locPause" class="secondary">Pause</button>
+            <button id="locResume" class="secondary" hidden>Resume</button>
             <button id="locStop" class="danger">Stop sharing</button>
             <span id="geo" class="status">GPS idle.</span>
           </div>
@@ -122,8 +129,7 @@
     <p id="msg" class="status"></p>
   </main>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script src="/socket.io/socket.io.js"></script>
-  <script src="/js/app.js"></script>
+  <script src="/js/config.js"></script><script src="/js/app.js"></script>
   <script>
     // Real IIUC Kumira campus framing (main campus polygon: OSM way 276731950).
     // The max bounds keep the female campus / nearby IIUC facilities in reach.
@@ -810,7 +816,7 @@
         $('#campusList').innerHTML = `<span class="muted">${esc(message)}</span>`;
       } else {
         const c = rendered.counts;
-        $('#campusCount').textContent = `${items.length} shown${hasFilters ? ' (filtered)' : ''} · ${c.building || 0} buildings · ${c.road || 0} roads · ${c.poi || 0} POIs`;
+        $('#campusCount').textContent = `${items.length} shown${hasFilters ? ' (filtered)' : ''} � ${c.building || 0} buildings � ${c.road || 0} roads � ${c.poi || 0} POIs`;
         $('#campusList').innerHTML = items.map((i) => {
           const geo = parseGeo(i);
           const kind = campusKind(i, geo || undefined);
@@ -872,15 +878,58 @@
       applyLayerToggles();
     }
 
+    function toggleSelectedAudience() {
+      const wrap = $('#locSelectedWrap');
+      if (wrap) wrap.hidden = $('#locAudience').value !== 'selected';
+    }
+
+    async function loadAudienceCandidates() {
+      const select = $('#locSelectedUsers');
+      if (!select) return;
+      try {
+        const d = await api('/api/v1/location/audience-candidates');
+        const items = (d && d.data && d.data.items) || [];
+        select.innerHTML = items.map((u) => `<option value="${esc(u.id)}">${esc(u.display_name)} (${esc(u.role)})</option>`).join('')
+          || '<option value="" disabled>No other approved users yet</option>';
+      } catch (e) {
+        select.innerHTML = '<option value="" disabled>Recipients unavailable</option>';
+      }
+    }
+
+    function selectedAudienceIds() {
+      return Array.from($('#locSelectedUsers')?.selectedOptions || [])
+        .map((o) => Number(o.value))
+        .filter((n) => Number.isInteger(n) && n > 0);
+    }
+
+    function setSelectedAudienceIds(ids) {
+      const wanted = new Set((ids || []).map(Number));
+      Array.from($('#locSelectedUsers')?.options || []).forEach((o) => { o.selected = wanted.has(Number(o.value)); });
+    }
+
     async function syncLocationStatus() {
       try {
         const res = await api('/api/v1/location/status');
         const prefs = res && res.data && res.data.prefs;
-        if (prefs?.is_sharing) {
+        if (!prefs) return;
+        if (prefs.is_sharing) {
           $('#locConsent').checked = true;
           if (prefs.audience && prefs.audience !== 'none') $('#locAudience').value = prefs.audience;
+          toggleSelectedAudience();
+          if (prefs.audience === 'selected') setSelectedAudienceIds(prefs.selectedUserIds);
           $('#geo').textContent = prefs.expires_at ? `Sharing enabled until ${prefs.expires_at}` : 'Sharing enabled.';
+        } else if (prefs.paused) {
+          // Paused keeps the audience but removes the live point until resumed.
+          if (prefs.audience && prefs.audience !== 'none') $('#locAudience').value = prefs.audience;
+          toggleSelectedAudience();
+          if (prefs.audience === 'selected') setSelectedAudienceIds(prefs.selectedUserIds);
+          $('#locConsent').checked = true;
+          $('#geo').textContent = 'Sharing paused. Resume to start again.';
         }
+        const paused = !!prefs.paused && !prefs.is_sharing;
+        $('#locPause').hidden = !prefs.is_sharing;
+        $('#locResume').hidden = !paused;
+        if (paused) await stopSharingLocal('Sharing paused.');
       } catch (_) {}
     }
 
@@ -896,37 +945,99 @@
       watchId = null;
       if (message) $('#geo').textContent = message;
     }
+
+    function startWatch() {
+      if (!navigator.geolocation) return show('Geolocation not supported by this browser.', 'status error');
+      if (watchId != null) navigator.geolocation.clearWatch(watchId);
+      watchId = navigator.geolocation.watchPosition(async (pos)=>{
+        $('#geo').textContent = `GPS ${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)} (${Math.round(pos.coords.accuracy)}m)`;
+        try {
+          await api('/api/v1/location/update',{method:'POST',body:JSON.stringify({latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy:pos.coords.accuracy})});
+        } catch(e) {
+          $('#geo').textContent = e.message;
+          if (['EXPIRED','NOT_SHARING','PAUSED'].includes(e.data?.error?.code)) await stopSharingLocal(e.message);
+        }
+      }, (err)=>{ $('#geo').textContent = `GPS error: ${err.message}`; }, { enableHighAccuracy:true, maximumAge:5000, timeout:15000 });
+    }
+
+    $('#locAudience').addEventListener('change', toggleSelectedAudience);
+
     $('#locStart').onclick = async ()=>{
       try {
         if (!$('#locConsent').checked) return show('Check the consent box before sharing location.', 'status error');
         const audience = $('#locAudience').value;
         const durationMinutes = Number($('#locExpiry').value || 30);
-        await api('/api/v1/location/prefs',{method:'POST',body:JSON.stringify({isSharing:true,audience,durationMinutes})});
-        if (!navigator.geolocation) return show('Geolocation not supported by this browser.', 'status error');
-        await stopSharingLocal();
-        watchId = navigator.geolocation.watchPosition(async (pos)=>{
-          $('#geo').textContent = `GPS ${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)} (±${Math.round(pos.coords.accuracy)}m)`;
-          try {
-            await api('/api/v1/location/update',{method:'POST',body:JSON.stringify({latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy:pos.coords.accuracy})});
-          } catch(e) {
-            $('#geo').textContent = e.message;
-            if (['EXPIRED','NOT_SHARING'].includes(e.data?.error?.code)) await stopSharingLocal(e.message);
-          }
-        }, (err)=>{ $('#geo').textContent = `GPS error: ${err.message}`; }, { enableHighAccuracy:true, maximumAge:5000, timeout:15000 });
+        const payload = { isSharing:true, audience, durationMinutes };
+        if (audience === 'selected') {
+          const ids = selectedAudienceIds();
+          if (!ids.length) return show('Select at least one person for the selected audience.', 'status error');
+          payload.selectedUserIds = ids;
+        }
+        await api('/api/v1/location/prefs',{method:'POST',body:JSON.stringify(payload)});
+        startWatch();
+        $('#locPause').hidden = false;
+        $('#locResume').hidden = true;
         show('Sharing started with recorded consent.','status ok');
       } catch(e){ show(e.message,'status error'); }
     };
-    $('#locStop').onclick = async ()=>{ try{ await stopSharingLocal('GPS stopped.'); await api('/api/v1/location/stop',{method:'POST'}); $('#locConsent').checked = false; loadAll(); show('Sharing stopped.','status ok'); } catch(e){ show(e.message,'status error'); } };
+
+    $('#locPause').onclick = async ()=>{
+      try {
+        await stopSharingLocal('Sharing paused.');
+        await api('/api/v1/location/pause',{method:'POST'});
+        $('#locPause').hidden = true;
+        $('#locResume').hidden = false;
+        loadAll();
+        show('Sharing paused. Your live point was removed.', 'status ok');
+      } catch(e){ show(e.message,'status error'); }
+    };
+
+    $('#locResume').onclick = async ()=>{
+      try {
+        const audience = $('#locAudience').value;
+        const payload = { audience };
+        if (audience === 'selected') {
+          const ids = selectedAudienceIds();
+          if (!ids.length) return show('Select at least one person for the selected audience.', 'status error');
+          payload.selectedUserIds = ids;
+        }
+        await api('/api/v1/location/resume',{method:'POST',body:JSON.stringify(payload)});
+        startWatch();
+        $('#locPause').hidden = false;
+        $('#locResume').hidden = true;
+        show('Sharing resumed.', 'status ok');
+      } catch(e){ show(e.message,'status error'); }
+    };
+
+    $('#locStop').onclick = async ()=>{ try{ await stopSharingLocal('GPS stopped.'); await api('/api/v1/location/stop',{method:'POST'}); $('#locConsent').checked = false; $('#locPause').hidden = true; $('#locResume').hidden = true; loadAll(); show('Sharing stopped.','status ok'); } catch(e){ show(e.message,'status error'); } };
 
     let myLocMarker=null; document.getElementById('myLoc').onclick=()=>{ if(!navigator.geolocation) return show('Geolocation not supported.','status error'); navigator.geolocation.getCurrentPosition((pos)=>{ const ll=[pos.coords.latitude,pos.coords.longitude]; if(myLocMarker) map.removeLayer(myLocMarker); myLocMarker=L.circleMarker(ll,{radius:8,color:'#1d4ed8',fillColor:'#3b82f6',fillOpacity:.9,pane:'userMarkersPane',bubblingMouseEvents:false}).addTo(map).bindPopup('Your location (not shared)').openPopup(); map.setView(ll,16); },(e)=>show('GPS error: '+e.message,'status error'),{enableHighAccuracy:true}); };
 
+    async function ensureSocketClient() {
+      if (window.io) return true;
+      const base = IIUC.socketUrl ? IIUC.socketUrl() : '';
+      const src = `${base || ''}/socket.io/socket.io.js`;
+      await new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = src;
+        s.onload = () => resolve(true);
+        s.onerror = () => reject(new Error('Socket client failed to load from ' + src));
+        document.head.appendChild(s);
+      });
+      return !!window.io;
+    }
+
     async function init() {
       await loadTileConfiguration();
+      toggleSelectedAudience();
+      $('#locPause').hidden = true;
+      $('#locResume').hidden = true;
 
       let me = null;
       try {
         me = await api('/api/v1/auth/me');
         $('#session').textContent = `${me.data.user.display_name} (${me.data.user.role})`;
+        await loadAudienceCandidates();
         await syncLocationStatus();
         await loadCategories();
       } catch (e) {
@@ -938,7 +1049,9 @@
 
       if (!me) return;
       try {
-        const socket = io({ withCredentials:true });
+        await ensureSocketClient();
+        const socketOpts = { withCredentials:true };
+        const socket = IIUC.socketUrl() ? io(IIUC.socketUrl(), socketOpts) : io(socketOpts);
         socket.on('location:snapshot', renderLive);
         socket.on('location:updated', ()=>api('/api/v1/location/visible').then(d=>renderLive(d.data.items)).catch(()=>{}));
         socket.on('location:removed', async (payload)=>{ if (payload?.userId === me.data.user.id) await stopSharingLocal('Sharing ended.'); api('/api/v1/location/visible').then(d=>renderLive(d.data.items)).catch(()=>{}); });

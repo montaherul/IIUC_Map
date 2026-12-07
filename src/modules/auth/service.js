@@ -9,7 +9,14 @@ const SELF_REGISTER_ROLES = new Set(['student', 'teacher']);
 
 function safeUser(row) {
   if (!row) return null;
-  return { id: row.id, email: row.email, display_name: row.display_name, role: row.role, is_active: !!row.is_active };
+  return {
+    id: row.id,
+    email: row.email,
+    display_name: row.display_name,
+    role: row.role,
+    is_active: !!row.is_active,
+    approval_status: row.approval_status || 'approved',
+  };
 }
 
 async function findUserByEmail(email) {
@@ -23,7 +30,7 @@ async function findUserByEmail(email) {
 
 async function getSessionUser(userId) {
   return get(
-    `SELECT u.id, u.email, u.display_name, u.is_active, r.name AS role
+    `SELECT u.id, u.email, u.display_name, u.is_active, u.approval_status, r.name AS role
      FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = ?`,
     [userId]
   );
@@ -47,7 +54,8 @@ async function register({ email, password, displayName, role: requestedRole, ter
   const now = nowIso();
   void studentId;
   const r = await run(
-    'INSERT INTO users(email, password_hash, display_name, role_id, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)',
+    `INSERT INTO users(email, password_hash, display_name, role_id, is_active, approval_status, created_at, updated_at)
+     VALUES (?, ?, ?, ?, 0, 'pending', ?, ?)`,
     [normalizedEmail, hash, name, role.id, now, now]
   );
   await run('INSERT INTO sharing_preferences(user_id, is_sharing, audience, updated_at) VALUES (?, 0, \'none\', ?)', [r.lastID, now]);
@@ -58,10 +66,21 @@ async function login({ email, password } = {}) {
   const normalizedEmail = normalizeEmail(email);
   const pwd = typeof password === 'string' ? password : '';
   const user = await findUserByEmail(normalizedEmail);
-  if (!user || !user.is_active) throw Object.assign(new Error('Invalid credentials'), { status: 401, code: 'INVALID_CREDENTIALS' });
-  const ok = await bcrypt.compare(pwd, user.password_hash);
-  if (!ok) throw Object.assign(new Error('Invalid credentials'), { status: 401, code: 'INVALID_CREDENTIALS' });
+  if (!user) throw Object.assign(new Error('Invalid credentials'), { status: 401, code: 'INVALID_CREDENTIALS' });
+  const match = await bcrypt.compare(pwd, user.password_hash);
+  if (!match) throw Object.assign(new Error('Invalid credentials'), { status: 401, code: 'INVALID_CREDENTIALS' });
+
+  const approval = user.approval_status || 'approved';
+  if (approval === 'pending') {
+    throw Object.assign(new Error('Your account is awaiting administrator approval'), { status: 403, code: 'REGISTRATION_PENDING' });
+  }
+  if (approval === 'rejected') {
+    throw Object.assign(new Error('Your registration request was declined'), { status: 403, code: 'REGISTRATION_REJECTED' });
+  }
+  if (!user.is_active) {
+    throw Object.assign(new Error('This account is disabled'), { status: 403, code: 'ACCOUNT_DISABLED' });
+  }
   return safeUser(user);
 }
 
-module.exports = { register, login, getSessionUser, findUserByEmail };
+module.exports = { register, login, getSessionUser, findUserByEmail, safeUser };

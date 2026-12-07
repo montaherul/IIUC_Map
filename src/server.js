@@ -11,7 +11,7 @@ const { Server } = require('socket.io');
 const config = require('./config/env');
 const { toPublicTileConfig } = require('./config/mapTiles');
 const { migrate } = require('./db/migrate');
-const { attachUser, csrfGuard, requireAuth, requireRole } = require('./middleware/auth');
+const { attachUser, csrfGuard } = require('./middleware/auth');
 const { fail, ok } = require('./utils/http');
 const healthRoutes = require('./routes/health');
 const authRoutes = require('./modules/auth/routes');
@@ -21,6 +21,8 @@ const markerRoutes = require('./modules/markers/routes');
 const locationRoutes = require('./modules/locations/routes');
 const adminRoutes = require('./modules/admin/routes');
 const auditRoutes = require('./modules/audit/routes');
+const locationService = require('./modules/locations/service');
+const { emitLocationRemoved } = require('./modules/locations/delivery');
 const { registerSockets } = require('./sockets');
 
 function createSessionStore() {
@@ -31,7 +33,7 @@ function createServerApp({ sessionStore } = {}) {
   fs.mkdirSync(path.dirname(config.sessionDbPath), { recursive: true });
   const app = express();
   const server = http.createServer(app);
-  const io = new Server(server, { cors: { origin: config.corsOrigin, credentials: true } });
+  const io = new Server(server, { cors: { origin: config.corsOrigins, credentials: true } });
   app.set('io', io);
 
   if (config.trustProxy) app.set('trust proxy', 1);
@@ -43,18 +45,39 @@ function createServerApp({ sessionStore } = {}) {
     contentSecurityPolicy: false,
     referrerPolicy: { policy: config.tiles.referrerPolicy },
   }));
+
+  // Split deployment: the Vercel-hosted pages call this API cross-origin with
+  // credentials. Only configured origins receive CORS headers; unknown origins
+  // are left to the browser's default block. Preflight never needs a session.
+  const allowedOrigins = new Set(config.corsOrigins);
+  app.use((req, res, next) => {
+    const origin = req.get('Origin');
+    if (origin && allowedOrigins.has(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Requested-With, Accept');
+      res.setHeader('Access-Control-Max-Age', '600');
+    }
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+    return next();
+  });
+
   app.use(express.json({ limit: '100kb' }));
   app.use(express.urlencoded({ extended: false }));
 
   const sessionMiddleware = session({
+    name: config.sessionCookie.name,
     store: sessionStore || createSessionStore(),
     secret: config.sessionSecret,
     resave: false,
     saveUninitialized: false,
     cookie: {
       httpOnly: true,
-      sameSite: 'lax',
-      secure: config.nodeEnv === 'production',
+      sameSite: config.sessionCookie.sameSite,
+      secure: config.sessionCookie.secure,
+      domain: config.sessionCookie.domain,
       maxAge: 1000 * 60 * 60 * 8,
     },
   });
@@ -77,7 +100,13 @@ function createServerApp({ sessionStore } = {}) {
   app.get('/api/v1/config/public', (_req, res) => ok(res, {
     appName: config.appName,
     registrationEnabled: !!config.registrationEnabled,
-    features: { publicMapPreview: true },
+    features: {
+      publicMapPreview: true,
+      registrationApproval: true,
+      selectedAudience: true,
+      pauseResume: true,
+      staleAfterMs: locationService.STALE_AFTER_MS,
+    },
     tiles: toPublicTileConfig(config.tiles),
   }));
 
@@ -91,6 +120,19 @@ function createServerApp({ sessionStore } = {}) {
   app.use('/api/v1/audit', auditRoutes);
 
   app.use(express.static(path.join(config.root, 'public')));
+
+  // Page navigations redirect (HTML UX), while the API keeps returning JSON
+  // 401/403 so tests and clients get structured errors.
+  function pageRequireAuth(req, res, next) {
+    if (!req.user) return res.redirect(302, '/login?reason=session');
+    return next();
+  }
+  function pageRequireAdmin(req, res, next) {
+    if (!req.user) return res.redirect(302, '/login?reason=session');
+    if (req.user.role !== 'admin') return res.redirect(302, '/map');
+    return next();
+  }
+
   app.get('/', (_req, res) => res.sendFile(path.join(config.root, 'public', 'pages', 'index.html')));
   app.get('/login', (_req, res) => res.sendFile(path.join(config.root, 'public', 'pages', 'login.html')));
   app.get('/register', (_req, res) => {
@@ -102,11 +144,11 @@ function createServerApp({ sessionStore } = {}) {
   app.get('/live-location', (_req, res) => res.sendFile(path.join(config.root, 'public', 'pages', 'map.html')));
   app.get('/profile', (_req, res) => res.sendFile(path.join(config.root, 'public', 'pages', 'map.html')));
   app.get('/settings', (_req, res) => res.sendFile(path.join(config.root, 'public', 'pages', 'map.html')));
-  app.get('/admin', (_req, res) => res.sendFile(path.join(config.root, 'public', 'pages', 'admin.html')));
+  app.get('/admin', pageRequireAdmin, (_req, res) => res.sendFile(path.join(config.root, 'public', 'pages', 'admin.html')));
   const adminPages = ['dashboard', 'users', 'campus', 'markers', 'categories', 'locations', 'logs', 'settings', 'system-health'];
   adminPages.forEach((page) => {
-    app.get(`/admin/${page}`, requireAuth, requireRole('admin'), (_req, res) => {
-      res.sendFile(path.join(config.root, 'public', 'pages', 'admin.html'));
+    app.get(`/admin/${page}`, pageRequireAdmin, (_req, res) => {
+      res.sendFile(path.join(config.root, 'public', 'pages', 'admin', `${page}.html`));
     });
   });
 
@@ -117,6 +159,20 @@ function createServerApp({ sessionStore } = {}) {
   });
 
   registerSockets(io, sessionMiddleware);
+
+  // Sweep stale/expired points and notify every client so markers disappear
+  // everywhere even when a sharer's browser closes without calling stop.
+  const staleSweep = setInterval(async () => {
+    try {
+      const userIds = await locationService.sweepStale();
+      for (const userId of userIds) emitLocationRemoved(io, userId, 'stale');
+    } catch (err) {
+      console.error('[stale-sweep]', err && err.message ? err.message : err);
+    }
+  }, config.staleSweepMs);
+  if (typeof staleSweep.unref === 'function') staleSweep.unref();
+  server.on('close', () => clearInterval(staleSweep));
+
   return { app, server, io, sessionMiddleware };
 }
 
