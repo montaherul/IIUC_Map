@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
@@ -9,7 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.15.0/dist/maplibre-gl.css" />
+  <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css" />
+  <link rel="stylesheet" href="css/atlas.css" />
   <style>
     :root{color-scheme:dark;--bg:#080d14;--panel:#101a27;--line:rgba(164,190,210,.13);--muted:#8294a7;--mint:#8cf0cf;--blue:#8aa7ff}
     *{box-sizing:border-box}html,body{height:100%;margin:0}body{background:var(--bg);color:#edf5f5;font-family:'Inter',system-ui,sans-serif}button,input,select{font:inherit}button{cursor:pointer}
@@ -37,10 +38,11 @@
     .action-primary{width:100%;margin-top:10px;padding:11px;border:0;border-radius:9px;background:linear-gradient(100deg,#83edcc,#67c8b6);color:#09231e;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
     .action-secondary{width:100%;margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:9px;background:#101d29;color:#b5c9cc;font-size:10px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
     .mobile-menu{display:none;height:36px;width:36px;border:1px solid var(--line);background:#101d29;color:#b5c9cc;border-radius:9px;align-items:center;justify-content:center}
+    .maplibregl-ctrl-scale{background:#0b1722db!important;color:#8197a4!important;border-color:#ffffff26!important;font-size:9px}
     .maplibregl-ctrl-group{background:#101d29!important;border:1px solid #ffffff20!important;box-shadow:0 8px 25px #0005!important}.maplibregl-ctrl-group button{filter:invert(.85)}.maplibregl-ctrl-attrib{background:#08121bd9!important;color:#82949c!important}.maplibregl-ctrl-attrib a{color:#a9c9bd!important}
     .maplibregl-popup-content{background:#0f172a;color:#edf5f5;border:1px solid #334155;border-radius:9px;padding:8px 10px;font-size:12px;box-shadow:0 10px 30px rgba(0,0,0,.35)}.maplibregl-popup-tip{border-top-color:#0f172a!important;border-bottom-color:#0f172a!important}
     .notice-bar{position:absolute;z-index:4;left:50%;top:14px;transform:translateX(-50%);max-width:min(560px,calc(100% - 24px));padding:10px 14px;border-radius:10px;font-size:11px;line-height:1.5;background:#3a2a12ee;border:1px solid #f59e0b55;color:#fde68a;box-shadow:0 10px 30px rgba(0,0,0,.35)}
-    .loading{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;gap:10px;background:rgba(8,16,29,.72);color:#8294a7;font-size:12px}.spinner{width:18px;height:18px;border:2px solid #334155;border-top-color:#8cf0cf;border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+    .loading{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;gap:10px;background:rgba(8,16,29,.72);color:#8294a7;font-size:12px}[hidden]{display:none!important}.loading[hidden]{display:none}.spinner{width:18px;height:18px;border:2px solid #334155;border-top-color:#8cf0cf;border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
     .empty-note{color:#718696;font-size:10px;padding:10px 6px;line-height:1.6}
     @media(max-width:900px){.app-frame{grid-template-columns:285px minmax(0,1fr)}.rail{padding:18px 13px}.details-card{width:270px}}
     @media(max-width:700px){
@@ -157,14 +159,24 @@
       </div>
     </section>
   </main>
-  <script src="https://unpkg.com/maplibre-gl@5.15.0/dist/maplibre-gl.js"></script>
-  <script src="/js/config.js"></script>
-  <script src="/js/app.js"></script>
+  <script src="vendor/maplibre/maplibre-gl.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
   <script>
     (function () {
       'use strict';
-      var MAP_CONFIG_ENDPOINT = '/api/v1/map/config';
-      var MAP_DATA_ENDPOINT = '/api/v1/map/geojson';
+      var _api = (window.IIUC && window.IIUC.apiUrl) ? function(p){ return window.IIUC.apiUrl(p); } : function(p){ return p; };
+      // .json fallback supports static GitHub Pages (no backend routes).
+      var MAP_CONFIG_ENDPOINT = _api('/api/v1/map/config');
+      var MAP_DATA_ENDPOINT = _api('/api/v1/map/geojson');
+      async function fetchJsonWithFallback(url) {
+        var r = await fetch(url);
+        if (!r.ok) {
+          var r2 = await fetch(url + '.json');
+          if (r2.ok) return r2.json();
+        }
+        return r.json();
+      }
       var DEFAULT_CENTER = [91.724368, 22.495154];
       var DEFAULT_ZOOM = 16;
       var STORAGE_KEY = 'iiuc.map3d.provider';
@@ -489,9 +501,13 @@
           bearing: 0,
           attributionControl: false
         });
+        window.__iiucMap = state.map; // diagnostics / deep-link helper
         state.map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
         state.map.addControl(new maplibregl.ScaleControl({ maxWidth: 110, unit: 'metric' }), 'bottom-left');
         state.map.addControl(new maplibregl.AttributionControl({ compact: false }), 'bottom-right');
+        // Remove the overlay as soon as the renderer is up; tiles may keep
+        // loading, but the user should never stare at a permanent spinner.
+        setTimeout(function () { $('mapLoading').hidden = true; }, 250);
         state.map.on('load', function () {
           addCampusLayers();
           applyFilters();
@@ -501,6 +517,9 @@
         });
         state.map.on('error', handleTileError);
         state.map.on('sourcedata', function (e) { if (e.sourceId === 'basemap' && e.isSourceLoaded && !state.tilesDown) state.tileErrors = 0; });
+        // Never leave the overlay up forever if MapLibre's load event is delayed
+        // (slow CDN, blocked tiles, or a browser without WebGL).
+        setTimeout(function () { $('mapLoading').hidden = true; }, 1500);
       }
 
       function closeRailOnMobile() {
@@ -528,7 +547,7 @@
       async function boot() {
         try { if (window.IIUC && window.IIUC.renderShell) await window.IIUC.renderShell(); } catch (_) {}
         try {
-          var results = await Promise.all([fetch(MAP_CONFIG_ENDPOINT).then(function(r){return r.json();}), fetch(MAP_DATA_ENDPOINT).then(function(r){return r.json();})]);
+          var results = await Promise.all([fetchJsonWithFallback(MAP_CONFIG_ENDPOINT), fetchJsonWithFallback(MAP_DATA_ENDPOINT)]);
           var configPayload = results[0];
           var dataPayload = results[1];
           if (!configPayload || !configPayload.ok) throw new Error((configPayload && configPayload.error && configPayload.error.message) || 'Config request failed');
@@ -540,6 +559,7 @@
           populateProviders();
           renderStats();
           bindUi();
+          if (typeof maplibregl === 'undefined') throw new Error('Map renderer did not load. Refresh the page.');
           initMap();
           renderList();
           clearSelection();

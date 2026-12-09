@@ -3,10 +3,30 @@
   const runtime = window.IIUC_RUNTIME_CONFIG || {};
   const API_BASE = String(runtime.apiBaseUrl || window.IIUC_API_BASE || '').replace(/\/$/, '');
   const SOCKET_URL = String(runtime.socketUrl || window.IIUC_SOCKET_URL || API_BASE || '').replace(/\/$/, '');
+  const BASE_PATH = String(runtime.basePath || window.IIUC_BASE_PATH || '').replace(/\/$/, '');
 
   function apiUrl(path) {
     if (/^https?:\/\//i.test(path)) return path;
-    return `${API_BASE}${path}`;
+    const clean = String(path || '');
+    const normalized = clean.startsWith('/') ? clean : `/${clean}`;
+    // API_BASE set => external backend. Otherwise keep same-origin, but include
+    // the GitHub Pages project base path for bundled static JSON.
+    return `${API_BASE || BASE_PATH}${normalized}`;
+  }
+
+  function appUrl(path) {
+    const p = String(path || '/');
+    if (/^https?:\/\//i.test(p)) return p;
+    const clean = p.startsWith('/') ? p : `/${p}`;
+    return `${BASE_PATH}${clean}` || clean;
+  }
+
+  function routePath() {
+    let p = window.location.pathname || '/';
+    if (BASE_PATH && p.startsWith(BASE_PATH)) p = p.slice(BASE_PATH.length) || '/';
+    p = p.replace(/\/index\.html$/i, '/').replace(/\.html$/i, '');
+    if (p.length > 1) p = p.replace(/\/$/, '');
+    return p || '/';
   }
 
   function isCrossOriginApi() {
@@ -57,9 +77,9 @@
     let data = {};
     try { data = await res.json(); } catch (_) {}
     if (res.status === 401 || data.error?.code === 'UNAUTHORIZED') {
-      const here = window.location.pathname;
+      const here = routePath();
       if (!opts.noRedirectOnAuth && !/^\/(login|register|\/?$)/.test(here)) {
-        window.location.href = `/login?next=${encodeURIComponent(here + window.location.search)}&reason=session`;
+        window.location.href = appUrl(`/login?next=${encodeURIComponent(here + window.location.search)}&reason=session`);
         throw Object.assign(new Error('Session expired'), { data, status: res.status, handled: true });
       }
     }
@@ -135,20 +155,21 @@
 
   async function logout() {
     try { await api('/api/v1/auth/logout', { method: 'POST' }); } catch (_) {}
-    window.location.href = '/';
+    window.location.href = appUrl('/');
   }
 
   async function renderShell(opts) {
     opts = opts || {};
     const cfg = await loadConfig();
     if (opts.publicOnly) state.user = null; else await loadSession();
+    const here = routePath();
     if (opts.requireAuth && !state.user) {
-      window.location.href = `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}&reason=auth`;
+      window.location.href = appUrl(`/login?next=${encodeURIComponent(here + window.location.search)}&reason=auth`);
       return { redirected: true };
     }
     if (opts.roles && state.user && !opts.roles.includes(state.user.role)) {
       const main = $('[data-main]') || $('main');
-      if (main) main.innerHTML = `<div class="card"><h2>Access denied</h2><p class="muted">Your role does not have access to this page.</p><p><a href="${esc(roleHome(state.user))}">Go to your dashboard</a></p></div>`;
+      if (main) main.innerHTML = `<div class="card"><h2>Access denied</h2><p class="muted">Your role does not have access to this page.</p><p><a href="${esc(appUrl(roleHome(state.user)))}">Go to your dashboard</a></p></div>`;
       return { denied: true };
     }
 
@@ -159,17 +180,27 @@
     const nav = $('#app-nav') || $('header nav.row') || $('header nav');
     if (nav) {
       const items = navItems(state.user, cfg);
-      const current = window.location.pathname.replace(/\/$/, '') || '/';
+      const current = here;
       const logoutBtn = state.user ? `<button type="button" class="secondary" data-logout>Logout</button>` : '';
-      nav.innerHTML = items.map((i) => `<a href="${esc(i.href)}"${(i.href.replace(/\/$/, '') || '/') === current ? ' aria-current="page"' : ''}>${esc(i.label)}</a>`).join('') + logoutBtn;
+      nav.innerHTML = items.map((i) => `<a href="${esc(appUrl(i.href))}"${(i.href.replace(/\/$/, '') || '/') === current ? ' aria-current="page"' : ''}>${esc(i.label)}</a>`).join('') + logoutBtn;
       nav.querySelector('[data-logout]')?.addEventListener('click', logout);
     }
 
     const side = $('#side-nav');
     if (side && state.user) {
       const items = navItems(state.user, cfg);
-      const current = window.location.pathname.replace(/\/$/, '') || '/';
-      side.innerHTML = items.map((i) => `<a href="${esc(i.href)}"${(i.href.replace(/\/$/, '') || '/') === current ? ' aria-current="page"' : ''}>${esc(i.label)}</a>`).join('');
+      const current = here;
+      side.innerHTML = items.map((i) => `<a href="${esc(appUrl(i.href))}"${(i.href.replace(/\/$/, '') || '/') === current ? ' aria-current="page"' : ''}>${esc(i.label)}</a>`).join('');
+    }
+
+    // Static GitHub Pages uses .html files; rewrite root-relative links so the
+    // same markup works on both the Express server and a project Pages site.
+    if (BASE_PATH) {
+      $$('a[href^="/"]').forEach((a) => {
+        const href = a.getAttribute('href') || '';
+        if (href.startsWith(BASE_PATH + '/') || href === BASE_PATH) return;
+        a.setAttribute('href', appUrl(href));
+      });
     }
 
     updateBadges();
@@ -194,7 +225,8 @@
   }
 
   window.IIUC = {
-    $, $$, esc, api, apiUrl, isCrossOriginApi, socketUrl, formObject, setNotice, noticeHtml,
+    $, $$, esc, api, apiUrl, appUrl, routePath, basePath: BASE_PATH,
+    isCrossOriginApi, socketUrl, formObject, setNotice, noticeHtml,
     setLoading, loadConfig, loadSession, renderShell, roleHome, logout, connectSocket, state,
   };
   window.api = api; window.$ = $; window.esc = esc; // compatibility for existing pages
