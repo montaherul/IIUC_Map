@@ -104,6 +104,29 @@ async function loginAs(port, email, password) {
     assert.ok(!/\{s\}/.test(osm.urlTemplate), 'legacy {s} token should not be used');
   });
 
+  await test('map explorer: config, GeoJSON, and search endpoints are public', async () => {
+    const cfg = await jsonReq(port, 'GET', '/api/v1/map/config');
+    assert.strictEqual(cfg.status, 200);
+    assert.ok(Array.isArray(cfg.body.data.map.center), 'map center missing');
+    assert.ok(Array.isArray(cfg.body.data.map.bounds), 'map bounds missing');
+    assert.ok(cfg.body.data.tiles.providers.length >= 2, 'tile providers missing');
+
+    const geo = await jsonReq(port, 'GET', '/api/v1/map/geojson');
+    assert.strictEqual(geo.status, 200);
+    assert.strictEqual(geo.body.data.geojson.type, 'FeatureCollection');
+    assert.ok(geo.body.data.geojson.features.length >= 150, 'campus features missing');
+    assert.ok(geo.body.data.metadata.counts.buildings > 0, 'building count missing');
+    assert.strictEqual(geo.body.data.metadata.heightMode, 'estimated');
+
+    const search = await jsonReq(port, 'GET', '/api/v1/map/search?q=library');
+    assert.strictEqual(search.status, 200);
+    assert.ok(search.body.data.items.some((item) => /library/i.test(item.name)), 'library search result missing');
+
+    const page = await jsonReq(port, 'GET', '/map3d');
+    assert.strictEqual(page.status, 200);
+    assert.ok(String(page.body).includes('id="map3d"'), '3D map page did not render');
+  });
+
   await test('auth login success and /me', async () => {
     const cookie = await loginAs(port, 'student@iiuc.test', 'Password123!');
     const me = await jsonReq(port, 'GET', '/api/v1/auth/me', null, cookie);

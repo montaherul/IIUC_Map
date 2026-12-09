@@ -1,0 +1,559 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="iiuc-api-base" content="" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <title>Explore</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.15.0/dist/maplibre-gl.css" />
+  <style>
+    :root{color-scheme:dark;--bg:#080d14;--panel:#101a27;--line:rgba(164,190,210,.13);--muted:#8294a7;--mint:#8cf0cf;--blue:#8aa7ff}
+    *{box-sizing:border-box}html,body{height:100%;margin:0}body{background:var(--bg);color:#edf5f5;font-family:'Inter',system-ui,sans-serif}button,input,select{font:inherit}button{cursor:pointer}
+    .app-frame{height:100dvh;min-height:640px;display:grid;grid-template-columns:330px minmax(0,1fr);overflow:hidden;background:radial-gradient(ellipse at 72% -10%,#173b43 0,transparent 34%),#080d14}
+    .rail{z-index:5;display:flex;flex-direction:column;padding:22px 18px 16px;background:linear-gradient(180deg,rgba(17,29,42,.98),rgba(11,19,29,.98));border-right:1px solid var(--line);min-height:0}
+    .brand-row{display:flex;align-items:center;gap:12px;padding:2px 5px 18px}.brand-symbol{height:42px;width:42px;border-radius:14px;background:linear-gradient(145deg,#b4ffe7,#3b9d91);display:grid;place-items:center;color:#09221f;box-shadow:0 0 30px #71e4c133;font-weight:700;font-size:18px}.brand-name{font:700 17px 'Space Grotesk',sans-serif;letter-spacing:.04em}.brand-name span{color:var(--mint)}.brand-sub{font-size:10px;color:#78909d;letter-spacing:.15em;text-transform:uppercase;margin-top:3px}
+    .eyebrow{font-size:9px;letter-spacing:.17em;color:#78909d;font-weight:700;text-transform:uppercase}.searchbox{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--line);background:#0a131e;border-radius:12px;margin-bottom:18px;color:#8da2ae}.searchbox input{background:transparent;border:0;outline:0;color:#e9f6f4;width:100%;font-size:12px}.searchbox input::placeholder{color:#637686}
+    .section-head{display:flex;align-items:center;justify-content:space-between;margin:0 4px 11px}.count-pill{font-size:9px;padding:4px 7px;border:1px solid var(--line);border-radius:20px;color:#a8c4c0}
+    .category-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}.category-chip{border:1px solid transparent;background:#111e2a;color:#8fa2b0;padding:10px 9px;border-radius:9px;text-align:left;font-size:10px;display:flex;align-items:center;gap:8px;transition:.2s}.category-chip:hover,.category-chip.active{border-color:#6ce2bf55;background:#14302f;color:#b8f7e4}.category-dot{width:7px;height:7px;border-radius:50%;background:#8aa7ff;box-shadow:0 0 9px currentColor}
+    .location-list{margin-top:18px;display:flex;flex-direction:column;min-height:0;flex:1}.location-scroll{overflow:auto;scrollbar-width:thin;scrollbar-color:#263e4a transparent;min-height:0}.location-item{width:100%;display:flex;align-items:center;gap:11px;padding:10px 8px;border:1px solid transparent;background:transparent;color:#dce8e8;text-align:left;border-radius:10px}.location-item:hover,.location-item.active{background:#172b34;border-color:#76e2c522}.location-icon{width:33px;height:33px;border-radius:10px;display:grid;place-items:center;background:#192b38;color:#8ce7cf;flex:none;font-size:14px}.location-copy{min-width:0;flex:1}.location-copy strong{display:block;font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.location-copy small{display:block;color:#718696;font-size:9px;margin-top:4px;text-transform:capitalize}
+    .rail-footer{border-top:1px solid var(--line);padding:14px 5px 0;display:flex;align-items:center;gap:8px;color:#748a98;font-size:9px;line-height:1.5}
+    .main-column{display:flex;flex-direction:column;min-width:0;min-height:0}.topbar{height:70px;flex:none;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 24px;background:#0a121dcc;backdrop-filter:blur(18px);gap:12px}
+    .crumb{display:flex;align-items:center;gap:9px;color:#8295a4;font-size:11px;min-width:0}.crumb strong{color:#e4f3ef;font-weight:600;white-space:nowrap}.crumb a{color:#9edfd0;text-decoration:none}
+    .top-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}.status-tag{display:flex;align-items:center;gap:7px;color:#9eb7b2;font-size:10px;padding:8px 11px;border:1px solid var(--line);border-radius:9px}.status-dot{width:6px;height:6px;border-radius:50%;background:#63e5ae;box-shadow:0 0 10px #63e5ae}.status-dot.warn{background:#f59e0b;box-shadow:0 0 10px #f59e0b}.status-dot.err{background:#ef4444;box-shadow:0 0 10px #ef4444}
+    .tool-button{display:flex;align-items:center;gap:7px;border:1px solid var(--line);background:#101d29;color:#b5c9cc;padding:9px 11px;border-radius:9px;font-size:10px;text-decoration:none}.tool-button:hover,.tool-button.active{background:#17362f;border-color:#71e4c355;color:#b7f5e0}
+    .map-wrap{position:relative;flex:1;min-height:0;background:#101c27}.map-canvas{position:absolute;inset:0}
+    .map-vignette{pointer-events:none;position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,rgba(8,13,20,.14),transparent 30%,transparent 85%,rgba(8,13,20,.08)),linear-gradient(0deg,rgba(8,13,20,.3),transparent 23%)}
+    .map-heading{position:absolute;z-index:2;left:22px;top:20px;padding:13px 15px;border:1px solid #d5f5eb20;background:#0b1722dc;backdrop-filter:blur(18px);border-radius:13px;display:flex;align-items:center;gap:11px;box-shadow:0 12px 40px #0004}.campus-orb{width:10px;height:10px;border-radius:50%;background:#83f0cf;box-shadow:0 0 0 5px #83f0cf1c,0 0 20px #83f0cf}.map-heading strong{font:600 12px 'Space Grotesk',sans-serif;display:block}.map-heading small{display:block;font-size:9px;color:#8299a4;margin-top:4px}
+    .map-tools{position:absolute;z-index:2;top:20px;right:20px;display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end}.map-tools .tool-button{background:#0c1723e8;backdrop-filter:blur(15px)}
+    .map-bottom-left{position:absolute;z-index:2;bottom:24px;left:20px;display:flex;gap:8px;flex-wrap:wrap;max-width:calc(100% - 340px)}.map-hint{background:#0b1722db;border:1px solid var(--line);color:#8197a4;border-radius:9px;padding:9px 11px;font-size:9px;display:flex;align-items:center;gap:7px;backdrop-filter:blur(14px)}
+    .details-card{position:absolute;z-index:3;right:20px;top:82px;width:300px;padding:17px;border:1px solid #b5e8d51c;border-radius:15px;background:linear-gradient(155deg,#142631f2,#0b151ff5);backdrop-filter:blur(22px);box-shadow:0 20px 70px #0007;max-height:calc(100% - 110px);overflow:auto}
+    .details-top{display:flex;align-items:center;justify-content:space-between}.detail-icon{width:39px;height:39px;border-radius:12px;background:#1b3a3a;color:#91efd0;display:grid;place-items:center;font-size:18px}.close-btn{height:29px;width:29px;border:1px solid var(--line);background:transparent;color:#91a5ae;border-radius:8px;display:grid;place-items:center}
+    .detail-type{font-size:9px;color:#85d9c0;text-transform:uppercase;letter-spacing:.16em;margin-top:18px}.details-card h2{font:600 20px 'Space Grotesk',sans-serif;margin:7px 0 8px;line-height:1.2}.details-card p{font-size:10px;line-height:1.7;color:#91a4ad;margin:0}
+    .verify-line{display:flex;align-items:flex-start;gap:7px;padding:9px;background:#263126;border-radius:8px;color:#e2c78e;font-size:9px;margin:14px 0;line-height:1.5}.coord-line{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:9px;color:#8297a1}.coord-line code{color:#b7d3ca;text-align:right}
+    .action-primary{width:100%;margin-top:10px;padding:11px;border:0;border-radius:9px;background:linear-gradient(100deg,#83edcc,#67c8b6);color:#09231e;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+    .action-secondary{width:100%;margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:9px;background:#101d29;color:#b5c9cc;font-size:10px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+    .mobile-menu{display:none;height:36px;width:36px;border:1px solid var(--line);background:#101d29;color:#b5c9cc;border-radius:9px;align-items:center;justify-content:center}
+    .maplibregl-ctrl-group{background:#101d29!important;border:1px solid #ffffff20!important;box-shadow:0 8px 25px #0005!important}.maplibregl-ctrl-group button{filter:invert(.85)}.maplibregl-ctrl-attrib{background:#08121bd9!important;color:#82949c!important}.maplibregl-ctrl-attrib a{color:#a9c9bd!important}
+    .maplibregl-popup-content{background:#0f172a;color:#edf5f5;border:1px solid #334155;border-radius:9px;padding:8px 10px;font-size:12px;box-shadow:0 10px 30px rgba(0,0,0,.35)}.maplibregl-popup-tip{border-top-color:#0f172a!important;border-bottom-color:#0f172a!important}
+    .notice-bar{position:absolute;z-index:4;left:50%;top:14px;transform:translateX(-50%);max-width:min(560px,calc(100% - 24px));padding:10px 14px;border-radius:10px;font-size:11px;line-height:1.5;background:#3a2a12ee;border:1px solid #f59e0b55;color:#fde68a;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+    .loading{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;gap:10px;background:rgba(8,16,29,.72);color:#8294a7;font-size:12px}.spinner{width:18px;height:18px;border:2px solid #334155;border-top-color:#8cf0cf;border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+    .empty-note{color:#718696;font-size:10px;padding:10px 6px;line-height:1.6}
+    @media(max-width:900px){.app-frame{grid-template-columns:285px minmax(0,1fr)}.rail{padding:18px 13px}.details-card{width:270px}}
+    @media(max-width:700px){
+      .app-frame{display:block;position:relative;height:100dvh}
+      .rail{position:absolute;z-index:10;left:0;top:0;bottom:0;width:min(330px,88vw);transform:translateX(-105%);transition:transform .25s;box-shadow:20px 0 70px #0008}
+      .rail.open{transform:translateX(0)}
+      .mobile-menu{display:inline-grid}
+      .topbar{height:60px;padding:0 12px}
+      .crumb span,.crumb .sep{display:none}
+      .top-actions .status-tag{display:none}
+      .map-wrap{height:100%}
+      .map-heading{left:12px;top:12px;max-width:calc(100% - 140px)}
+      .map-tools{right:12px;top:12px;flex-direction:column}
+      .map-tools .tool-button{justify-content:center}
+      .details-card{top:auto;bottom:15px;right:12px;left:12px;width:auto;max-height:42%}
+      .map-bottom-left{display:none}
+    }
+  </style>
+</head>
+<body>
+  <main class="app-frame">
+    <aside class="rail" id="rail">
+      <div class="brand-row">
+        <div class="brand-symbol">II</div>
+        <div>
+          <div class="brand-name">IIUC <span>ATLAS</span></div>
+          <div class="brand-sub">Digital campus explorer</div>
+        </div>
+      </div>
+
+      <div class="searchbox">
+        <span aria-hidden="true">⌕</span>
+        <input id="searchInput" type="search" placeholder="Search buildings, places..." aria-label="Search campus features" autocomplete="off" />
+      </div>
+
+      <div class="section-head">
+        <span class="eyebrow">Discover campus</span>
+        <span class="count-pill" id="resultCount">0 places</span>
+      </div>
+
+      <div class="category-grid" id="categoryGrid">
+        <button class="category-chip active" data-filter="all"><span class="category-dot"></span>All places</button>
+        <button class="category-chip" data-filter="building"><span class="category-dot" style="background:#3b82f6"></span>Buildings</button>
+        <button class="category-chip" data-filter="poi"><span class="category-dot" style="background:#22c55e"></span>Facilities</button>
+        <button class="category-chip" data-filter="road"><span class="category-dot" style="background:#f59e0b"></span>Roads / paths</button>
+      </div>
+
+      <div class="location-list">
+        <div class="section-head">
+          <span class="eyebrow">Campus directory</span>
+          <span class="eyebrow" id="dataBadge">LOADING</span>
+        </div>
+        <div class="location-scroll" id="resultsList">
+          <div class="empty-note">Loading campus features...</div>
+        </div>
+      </div>
+
+      <div class="rail-footer">
+        <span aria-hidden="true">*</span>
+        <span>Footprints from OpenStreetMap (ODbL). 3D heights are estimated (9 m), not measured.</span>
+      </div>
+    </aside>
+
+    <section class="main-column">
+      <header class="topbar">
+        <div class="crumb">
+          <button class="mobile-menu" id="mobileMenu" aria-label="Open menu">Menu</button>
+          <a href="/">IIUC</a><span class="sep">/</span><strong>Campus explorer</strong>
+        </div>
+        <div class="top-actions">
+          <span class="status-tag"><i class="status-dot" id="statusDot"></i><span id="statusText">Loading...</span></span>
+          <button class="tool-button" id="toggle3d" aria-pressed="false">3D view</button>
+          <button class="tool-button" id="fitCampus">Campus</button>
+          <button class="tool-button" id="locateMe">Locate</button>
+          <a class="tool-button" href="/map">Live map</a>
+        </div>
+      </header>
+
+      <div class="map-wrap">
+        <div id="map3d" class="map-canvas"></div>
+        <div class="map-vignette"></div>
+        <div class="map-heading">
+          <span class="campus-orb"></span>
+          <div>
+            <strong>IIUC Permanent Campus</strong>
+            <small>Kumira - Chattogram, Bangladesh</small>
+          </div>
+        </div>
+        <div class="map-tools">
+          <button class="tool-button active" id="styleLabel" type="button">OSM Map</button>
+          <select class="tool-button" id="tileProvider" aria-label="Base map provider" style="max-width:190px"></select>
+        </div>
+        <div class="map-bottom-left">
+          <div class="map-hint">Drag to explore / Scroll to zoom / Tilt in 3D</div>
+          <div class="map-hint" id="countHint">Loading campus data...</div>
+        </div>
+        <div id="mapNotice" class="notice-bar" hidden></div>
+        <div id="mapLoading" class="loading"><span class="spinner" aria-hidden="true"></span><span>Loading campus map...</span></div>
+        <aside class="details-card" id="detailsCard">
+          <div class="details-top">
+            <div class="detail-icon" id="detailIcon">B</div>
+            <button class="close-btn" id="closeDetail" aria-label="Close details">x</button>
+          </div>
+          <div class="detail-type" id="detailType">Campus feature</div>
+          <h2 id="detailName">Explore the campus</h2>
+          <p id="detailDesc">Select a building, road, or facility from the map or the directory. This view uses real OpenStreetMap campus footprints from the local GeoJSON snapshot.</p>
+          <div class="verify-line" id="detailVerify">3D heights are estimated at 9 m for visualization. Building footprints and names come from OpenStreetMap (ODbL).</div>
+          <div class="coord-line"><span>Longitude</span><code id="detailLng">-</code></div>
+          <div class="coord-line"><span>Latitude</span><code id="detailLat">-</code></div>
+          <div class="coord-line"><span>Source</span><code id="detailSource">OSM snapshot</code></div>
+          <a class="action-secondary" id="detailOsm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Open source / license</a>
+          <button class="action-primary" id="detailFly" type="button">Center on map</button>
+        </aside>
+      </div>
+    </section>
+  </main>
+  <script src="https://unpkg.com/maplibre-gl@5.15.0/dist/maplibre-gl.js"></script>
+  <script src="/js/config.js"></script>
+  <script src="/js/app.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      var MAP_CONFIG_ENDPOINT = '/api/v1/map/config';
+      var MAP_DATA_ENDPOINT = '/api/v1/map/geojson';
+      var DEFAULT_CENTER = [91.724368, 22.495154];
+      var DEFAULT_ZOOM = 16;
+      var STORAGE_KEY = 'iiuc.map3d.provider';
+      var KIND_LABELS = { building: 'Building', road: 'Road / path', poi: 'Campus facility', feature: 'Feature' };
+      var KIND_ICONS = { building: 'B', road: 'R', poi: 'P', feature: 'F' };
+      var POLYGON_FILTER = ['any', ['==', ['geometry-type'], 'Polygon'], ['==', ['geometry-type'], 'MultiPolygon']];
+      var LINE_FILTER = ['any', ['==', ['geometry-type'], 'LineString'], ['==', ['geometry-type'], 'MultiLineString']];
+      var POINT_FILTER = ['==', ['geometry-type'], 'Point'];
+
+      var state = {
+        config: null, metadata: null, geojson: null, features: [],
+        map: null, is3d: false, providerId: null, tileErrors: 0, tilesDown: false,
+        selectedId: null, selectionMarker: null, userMarker: null, popup: null,
+        activeFilter: 'all', search: ''
+      };
+
+      function $(id) { return document.getElementById(id); }
+      function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
+      function showNotice(msg) { var el=$('mapNotice'); el.textContent=msg; el.hidden=!msg; }
+      function hideNotice() { $('mapNotice').hidden=true; $('mapNotice').textContent=''; }
+      function formatKind(kind) { return KIND_LABELS[kind] || 'Campus feature'; }
+
+      function bboxOfGeometry(geometry) {
+        if (!geometry || !geometry.coordinates) return null;
+        var minLng=Infinity,minLat=Infinity,maxLng=-Infinity,maxLat=-Infinity,seen=false;
+        (function walk(v){ if(!Array.isArray(v)) return; if(typeof v[0]==='number'&&typeof v[1]==='number'){ seen=true; if(v[0]<minLng)minLng=v[0]; if(v[1]<minLat)minLat=v[1]; if(v[0]>maxLng)maxLng=v[0]; if(v[1]>maxLat)maxLat=v[1]; return; } for(var i=0;i<v.length;i++) walk(v[i]); })(geometry.coordinates);
+        return seen ? [minLng,minLat,maxLng,maxLat] : null;
+      }
+      function centerOfBbox(b) { return [(b[0]+b[2])/2,(b[1]+b[3])/2]; }
+      function featureCenter(feature) { var b=bboxOfGeometry(feature.geometry); return b ? centerOfBbox(b) : null; }
+
+      function osmSourceUrl(source) {
+        var m = /OpenStreetMap\s+(node|way|relation)\/(\d+)/i.exec(String(source||''));
+        return m ? 'https://www.openstreetmap.org/' + m[1] + '/' + m[2] : '';
+      }
+
+      function providerById(id) {
+        var providers = (state.config && state.config.tiles && state.config.tiles.providers) || [];
+        for (var i=0;i<providers.length;i++) if (providers[i].id===id) return providers[i];
+        return providers[0] || null;
+      }
+      function activeProvider() {
+        return providerById(state.providerId) || { id:'osm-standard', label:'OpenStreetMap Standard', urlTemplate:'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution:'&copy; OpenStreetMap contributors', minZoom:0, maxZoom:19 };
+      }
+      function rasterStyle(provider) {
+        return {
+          version: 8,
+          sources: { basemap: { type:'raster', tiles:[provider.urlTemplate], tileSize:256, minzoom:provider.minZoom||0, maxzoom:provider.maxZoom||19, attribution:provider.attribution } },
+          layers: [
+            { id:'background', type:'background', paint:{'background-color':'#0b1220'} },
+            { id:'basemap', type:'raster', source:'basemap', paint:{'raster-opacity':0.84,'raster-saturation':-0.3,'raster-contrast':0.05} }
+          ]
+        };
+      }
+
+      function buildFeatures() {
+        var raw = (state.geojson && state.geojson.features) || [];
+        state.features = raw.map(function (feature, index) {
+          var props = feature.properties || {};
+          var kind = String(props.kind || 'feature').toLowerCase();
+          var name = String(props.name || ('Unnamed ' + kind));
+          var center = featureCenter(feature);
+          return {
+            id: String(props.osmType && props.osmId ? (props.osmType + '/' + props.osmId) : ('feature/' + index)),
+            feature: feature, props: props, kind: kind, name: name,
+            category: String(props.category || ''), description: String(props.description || ''),
+            source: String(props.source || ''), center: center,
+            haystack: (name + ' ' + (props.category||'') + ' ' + (props.description||'') + ' ' + kind).toLowerCase()
+          };
+        });
+      }
+
+      function getFiltered() {
+        var q = state.search.trim().toLowerCase();
+        return state.features.filter(function (item) {
+          if (state.activeFilter !== 'all' && item.kind !== state.activeFilter) return false;
+          if (q && item.haystack.indexOf(q) === -1) return false;
+          return true;
+        });
+      }
+
+      function renderList() {
+        var items = getFiltered();
+        var list = $('resultsList');
+        $('resultCount').textContent = items.length + ' place' + (items.length === 1 ? '' : 's');
+        if (!items.length) { list.innerHTML = '<div class="empty-note">No matching locations.</div>'; return; }
+        var limit = 120;
+        list.innerHTML = items.slice(0, limit).map(function (item) {
+          var active = item.id === state.selectedId ? ' active' : '';
+          var meta = formatKind(item.kind) + (item.category ? ' / ' + item.category : '');
+          return '<button type="button" class="location-item' + active + '" data-id="' + esc(item.id) + '">' +
+            '<span class="location-icon">' + esc(KIND_ICONS[item.kind] || 'F') + '</span>' +
+            '<span class="location-copy"><strong>' + esc(item.name) + '</strong><small>' + esc(meta) + '</small></span>' +
+          '</button>';
+        }).join('') + (items.length > limit ? '<div class="empty-note">Showing first ' + limit + ' results. Refine your search.</div>' : '');
+        Array.prototype.forEach.call(list.querySelectorAll('[data-id]'), function (btn) {
+          btn.addEventListener('click', function () {
+            var id = btn.getAttribute('data-id');
+            for (var i=0;i<state.features.length;i++) if (state.features[i].id===id) { selectItem(state.features[i], true); closeRailOnMobile(); return; }
+          });
+        });
+      }
+
+      function setStatus(text, tone) {
+        $('statusText').textContent = text;
+        var dot = $('statusDot');
+        dot.className = 'status-dot' + (tone === 'warn' ? ' warn' : tone === 'err' ? ' err' : '');
+      }
+
+      function renderStats() {
+        var c = (state.metadata && state.metadata.counts) || {};
+        $('dataBadge').textContent = ((c.total || 0) + ' FEATURES');
+        $('countHint').textContent = (c.buildings || 0) + ' buildings / ' + (c.roads || 0) + ' roads / ' + (c.facilities || 0) + ' facilities';
+        setStatus('Campus data loaded', 'ok');
+      }
+
+      function populateProviders() {
+        var tiles = (state.config && state.config.tiles) || {};
+        var providers = tiles.providers || [];
+        var select = $('tileProvider');
+        select.innerHTML = providers.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.label) + '</option>'; }).join('');
+        var saved = '';
+        try { saved = localStorage.getItem(STORAGE_KEY) || ''; } catch (_) {}
+        var chosen = null;
+        for (var i=0;i<providers.length;i++) if (providers[i].id===saved) { chosen = saved; break; }
+        if (!chosen) chosen = tiles.defaultProvider || (providers[0] && providers[0].id);
+        state.providerId = chosen;
+        select.value = chosen || '';
+        updateTileLabel();
+      }
+      function updateTileLabel() {
+        var p = activeProvider();
+        $('styleLabel').textContent = 'OSM Map';
+        if (!state.tilesDown) setStatus('Connected / ' + p.label, 'ok');
+      }
+
+      function markSelection(center) {
+        if (!center || !state.map) return;
+        if (state.selectionMarker) state.selectionMarker.remove();
+        state.selectionMarker = new maplibregl.Marker({ color: '#83edcc' }).setLngLat(center).addTo(state.map);
+      }
+
+      function showDetail(item) {
+        var center = item.center;
+        $('detailIcon').textContent = KIND_ICONS[item.kind] || 'F';
+        $('detailType').textContent = formatKind(item.kind);
+        $('detailName').textContent = item.name;
+        $('detailDesc').textContent = item.description || 'No additional description is recorded in the OpenStreetMap snapshot.';
+        $('detailVerify').textContent = item.kind === 'building'
+          ? '3D height is estimated at 9 m for visualization (not measured). Footprint/name source: OpenStreetMap (ODbL).'
+          : 'Location/shape source: OpenStreetMap snapshot (ODbL). Verify before official use.';
+        $('detailLng').textContent = center ? center[0].toFixed(6) : '-';
+        $('detailLat').textContent = center ? center[1].toFixed(6) : '-';
+        $('detailSource').textContent = item.source || 'OpenStreetMap';
+        var osm = osmSourceUrl(item.source);
+        var link = $('detailOsm');
+        link.href = osm || 'https://www.openstreetmap.org/copyright';
+        link.textContent = osm ? 'Open OpenStreetMap source' : 'OpenStreetMap license';
+        $('detailFly').onclick = function () { if (center) state.map.flyTo({ center:center, zoom: Math.max(state.map.getZoom(), 18), pitch: state.is3d ? 55 : 0, duration: 900 }); };
+      }
+
+      function selectItem(item, fly) {
+        state.selectedId = item.id;
+        showDetail(item);
+        if (item.center) {
+          markSelection(item.center);
+          if (fly && state.map) state.map.flyTo({ center: item.center, zoom: Math.max(state.map.getZoom(), 17.8), pitch: state.is3d ? 55 : 0, duration: 900 });
+        }
+        renderList();
+      }
+
+      function clearSelection() {
+        state.selectedId = null;
+        if (state.selectionMarker) { state.selectionMarker.remove(); state.selectionMarker = null; }
+        $('detailIcon').textContent = 'B';
+        $('detailType').textContent = 'Campus feature';
+        $('detailName').textContent = 'Explore the campus';
+        $('detailDesc').textContent = 'Select a building, road, or facility from the map or the directory. This view uses real OpenStreetMap campus footprints from the local GeoJSON snapshot.';
+        $('detailVerify').textContent = '3D heights are estimated at 9 m for visualization. Building footprints and names come from OpenStreetMap (ODbL).';
+        $('detailLng').textContent = '-';
+        $('detailLat').textContent = '-';
+        $('detailSource').textContent = 'OSM snapshot';
+        $('detailOsm').href = 'https://www.openstreetmap.org/copyright';
+        $('detailOsm').textContent = 'Open source / license';
+        $('detailFly').onclick = fitCampus;
+        renderList();
+      }
+
+      function addCampusLayers() {
+        var map = state.map;
+        if (!map || map.getSource('campus')) return;
+        map.addSource('campus', { type:'geojson', data: state.geojson });
+
+        map.addLayer({ id:'facility-fill', type:'fill', source:'campus', filter:['all',['==',['get','kind'],'poi'], POLYGON_FILTER], paint:{'fill-color':'#16a34a','fill-opacity':0.28} });
+        map.addLayer({ id:'facility-outline', type:'line', source:'campus', filter:['all',['==',['get','kind'],'poi'], ['any', POLYGON_FILTER, LINE_FILTER]], paint:{'line-color':'#4ade80','line-width':1.5,'line-opacity':0.85} });
+        map.addLayer({ id:'road-line', type:'line', source:'campus', filter:['all',['==',['get','kind'],'road'], LINE_FILTER], layout:{'line-cap':'round','line-join':'round'}, paint:{'line-color':'#f59e0b','line-width':['interpolate',['linear'],['zoom'],14,1.5,18,5],'line-opacity':0.9} });
+        map.addLayer({ id:'building-3d', type:'fill-extrusion', source:'campus', filter:['all',['==',['get','kind'],'building'], POLYGON_FILTER], layout:{ visibility:'none' }, paint:{'fill-extrusion-color':'#3b82f6','fill-extrusion-height':['coalesce',['get','heightM'],9],'fill-extrusion-base':0,'fill-extrusion-opacity':0.82,'fill-extrusion-vertical-gradient':true} });
+        map.addLayer({ id:'building-fill', type:'fill', source:'campus', filter:['all',['==',['get','kind'],'building'], POLYGON_FILTER], paint:{'fill-color':'#2563eb','fill-opacity':0.52} });
+        map.addLayer({ id:'building-outline', type:'line', source:'campus', filter:['all',['==',['get','kind'],'building'], POLYGON_FILTER], paint:{'line-color':'#93c5fd','line-width':1.2,'line-opacity':0.9} });
+        map.addLayer({ id:'facility-point', type:'circle', source:'campus', filter:['all',['==',['get','kind'],'poi'], POINT_FILTER], paint:{'circle-radius':['interpolate',['linear'],['zoom'],14,4,18,9],'circle-color':'#16a34a','circle-stroke-color':'#dcfce7','circle-stroke-width':1.5,'circle-opacity':0.95} });
+      }
+
+      function setLayerVisibility(ids, visible) {
+        for (var i=0;i<ids.length;i++) { if (state.map.getLayer(ids[i])) state.map.setLayoutProperty(ids[i], 'visibility', visible ? 'visible' : 'none'); }
+      }
+      function applyFilters() {
+        var showB = state.activeFilter === 'all' || state.activeFilter === 'building';
+        var showR = state.activeFilter === 'all' || state.activeFilter === 'road';
+        var showF = state.activeFilter === 'all' || state.activeFilter === 'poi';
+        setLayerVisibility(['building-outline'], showB);
+        setLayerVisibility(['building-3d'], showB && state.is3d);
+        setLayerVisibility(['building-fill'], showB && !state.is3d);
+        setLayerVisibility(['road-line'], showR);
+        setLayerVisibility(['facility-fill','facility-outline','facility-point'], showF);
+      }
+
+      function set3D(enabled) {
+        state.is3d = !!enabled;
+        var btn = $('toggle3d');
+        btn.textContent = state.is3d ? '2D view' : '3D view';
+        btn.className = 'tool-button' + (state.is3d ? ' active' : '');
+        btn.setAttribute('aria-pressed', String(state.is3d));
+        applyFilters();
+        state.map.easeTo({ pitch: state.is3d ? 55 : 0, bearing: state.is3d ? state.map.getBearing() : 0, duration: 700 });
+      }
+
+      function fitCampus() {
+        var bounds = state.metadata && state.metadata.bounds;
+        if (!bounds || !state.map) return;
+        state.map.fitBounds([[bounds[0], bounds[1]], [bounds[2], bounds[3]]], { padding: 40, duration: 800 });
+      }
+
+      function locateMe() {
+        if (!navigator.geolocation) { showNotice('Geolocation is not available in this browser.'); return; }
+        navigator.geolocation.getCurrentPosition(function (position) {
+          var center = [position.coords.longitude, position.coords.latitude];
+          if (state.userMarker) state.userMarker.remove();
+          state.userMarker = new maplibregl.Marker({ color: '#38bdf8' }).setLngLat(center).addTo(state.map);
+          state.map.flyTo({ center:center, zoom: 17.5, duration: 900 });
+          showNotice('Showing your browser location (approx. ' + Math.round(position.coords.accuracy || 0) + ' m). Location is not shared.');
+          setTimeout(hideNotice, 5000);
+        }, function () { showNotice('Location permission was denied or unavailable.'); }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
+      }
+
+      function queryFeatureAt(point) {
+        var layers = ['building-3d','building-fill','road-line','facility-fill','facility-point'].filter(function(id){ return state.map.getLayer(id); });
+        var features = state.map.queryRenderedFeatures(point, { layers: layers });
+        for (var i=0;i<features.length;i++) {
+          var f = features[i];
+          if (f && f.properties && f.properties.kind) return f;
+        }
+        return null;
+      }
+
+      function wireMapEvents() {
+        var map = state.map;
+        state.popup = new maplibregl.Popup({ closeButton:false, closeOnClick:false, offset: 10 });
+
+        map.on('click', function (event) {
+          var f = queryFeatureAt(event.point);
+          if (!f) return;
+          var props = f.properties || {};
+          var id = String(props.osmType && props.osmId ? (props.osmType + '/' + props.osmId) : '');
+          var item = null;
+          for (var i=0;i<state.features.length;i++) { if (state.features[i].id === id) { item = state.features[i]; break; } }
+          if (!item) {
+            item = { id:id||('feature/'+Math.random()), feature:f, props:props, kind:String(props.kind||'feature'), name:String(props.name||('Unnamed '+(props.kind||'feature'))), category:String(props.category||''), description:String(props.description||''), source:String(props.source||''), center:[event.lngLat.lng,event.lngLat.lat] };
+          }
+          selectItem(item, false);
+        });
+
+        map.on('mousemove', function (event) {
+          var f = queryFeatureAt(event.point);
+          if (!f) { map.getCanvas().style.cursor=''; state.popup.remove(); return; }
+          map.getCanvas().style.cursor='pointer';
+          var props = f.properties || {};
+          var name = props.name || ('Unnamed ' + (props.kind || 'feature'));
+          state.popup.setLngLat(event.lngLat).setHTML('<strong>' + esc(name) + '</strong><br><span style="opacity:.75">' + esc(formatKind(props.kind)) + '</span>').addTo(map);
+        });
+        map.on('mouseleave', function () { map.getCanvas().style.cursor=''; state.popup.remove(); });
+      }
+
+      function handleTileError(event) {
+        if (!event || (event.sourceId && event.sourceId !== 'basemap')) return;
+        state.tileErrors += 1;
+        var threshold = (state.config && state.config.tiles && state.config.tiles.errorThreshold) || 6;
+        if (state.tileErrors >= threshold && !state.tilesDown) {
+          state.tilesDown = true;
+          if (state.map.getLayer('basemap')) state.map.setLayoutProperty('basemap', 'visibility', 'none');
+          setStatus('Base tiles unavailable (vectors still visible)', 'warn');
+          showNotice('Base tiles could not load. Campus footprints/paths are still available. Check connection or switch provider.');
+        }
+      }
+
+      function applyProvider(providerId) {
+        var provider = providerById(providerId);
+        if (!provider || !state.map) return;
+        state.providerId = provider.id;
+        state.tileErrors = 0;
+        state.tilesDown = false;
+        hideNotice();
+        if (state.map.getLayer('basemap')) state.map.removeLayer('basemap');
+        if (state.map.getSource('basemap')) state.map.removeSource('basemap');
+        state.map.addSource('basemap', { type:'raster', tiles:[provider.urlTemplate], tileSize:256, minzoom:provider.minZoom||0, maxzoom:provider.maxZoom||19, attribution:provider.attribution });
+        var before = state.map.getLayer('facility-fill') ? 'facility-fill' : undefined;
+        state.map.addLayer({ id:'basemap', type:'raster', source:'basemap', paint:{'raster-opacity':0.84,'raster-saturation':-0.3,'raster-contrast':0.05} }, before);
+        try { localStorage.setItem(STORAGE_KEY, provider.id); } catch (_) {}
+        updateTileLabel();
+      }
+
+      function initMap() {
+        var mapConfig = (state.config && state.config.map) || {};
+        var provider = activeProvider();
+        state.map = new maplibregl.Map({
+          container: 'map3d',
+          style: rasterStyle(provider),
+          center: mapConfig.center || DEFAULT_CENTER,
+          zoom: mapConfig.zoom || DEFAULT_ZOOM,
+          minZoom: mapConfig.minZoom || 13,
+          maxZoom: mapConfig.maxZoom || 19,
+          pitch: 0,
+          bearing: 0,
+          attributionControl: false
+        });
+        state.map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
+        state.map.addControl(new maplibregl.ScaleControl({ maxWidth: 110, unit: 'metric' }), 'bottom-left');
+        state.map.addControl(new maplibregl.AttributionControl({ compact: false }), 'bottom-right');
+        state.map.on('load', function () {
+          addCampusLayers();
+          applyFilters();
+          wireMapEvents();
+          $('mapLoading').hidden = true;
+          updateTileLabel();
+        });
+        state.map.on('error', handleTileError);
+        state.map.on('sourcedata', function (e) { if (e.sourceId === 'basemap' && e.isSourceLoaded && !state.tilesDown) state.tileErrors = 0; });
+      }
+
+      function closeRailOnMobile() {
+        if (window.matchMedia('(max-width: 700px)').matches) $('rail').classList.remove('open');
+      }
+
+      function bindUi() {
+        $('toggle3d').addEventListener('click', function () { set3D(!state.is3d); });
+        $('fitCampus').addEventListener('click', fitCampus);
+        $('locateMe').addEventListener('click', locateMe);
+        $('closeDetail').addEventListener('click', clearSelection);
+        $('mobileMenu').addEventListener('click', function () { $('rail').classList.toggle('open'); });
+        $('tileProvider').addEventListener('change', function (e) { applyProvider(e.target.value); });
+        $('searchInput').addEventListener('input', function (e) { state.search = e.target.value || ''; renderList(); });
+        Array.prototype.forEach.call(document.querySelectorAll('[data-filter]'), function (btn) {
+          btn.addEventListener('click', function () {
+            state.activeFilter = btn.getAttribute('data-filter') || 'all';
+            Array.prototype.forEach.call(document.querySelectorAll('[data-filter]'), function (b) { b.classList.toggle('active', b === btn); });
+            applyFilters();
+            renderList();
+          });
+        });
+      }
+
+      async function boot() {
+        try { if (window.IIUC && window.IIUC.renderShell) await window.IIUC.renderShell(); } catch (_) {}
+        try {
+          var results = await Promise.all([fetch(MAP_CONFIG_ENDPOINT).then(function(r){return r.json();}), fetch(MAP_DATA_ENDPOINT).then(function(r){return r.json();})]);
+          var configPayload = results[0];
+          var dataPayload = results[1];
+          if (!configPayload || !configPayload.ok) throw new Error((configPayload && configPayload.error && configPayload.error.message) || 'Config request failed');
+          if (!dataPayload || !dataPayload.ok) throw new Error((dataPayload && dataPayload.error && dataPayload.error.message) || 'Data request failed');
+          state.config = configPayload.data;
+          state.geojson = dataPayload.data.geojson;
+          state.metadata = dataPayload.data.metadata;
+          buildFeatures();
+          populateProviders();
+          renderStats();
+          bindUi();
+          initMap();
+          renderList();
+          clearSelection();
+        } catch (error) {
+          $('mapLoading').hidden = true;
+          setStatus('Failed to load', 'err');
+          $('dataBadge').textContent = 'UNAVAILABLE';
+          showNotice('Could not load campus map data: ' + (error && error.message ? error.message : error));
+          console.error(error);
+        }
+      }
+
+      boot();
+    })();
+  </script>
+</body>
+</html>

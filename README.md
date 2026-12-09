@@ -46,6 +46,11 @@ npm start         # node src/server.js
 
 Open `http://localhost:3000`.
 
+Pages:
+- `/` landing
+- `/map` existing Leaflet campus map (live location, markers)
+- `/map3d` (also `/explore`) MapLibre 2D/3D campus explorer (public GeoJSON footprints, search, layer controls)
+
 ## Campus data (OpenStreetMap)
 
 The map is populated with real IIUC buildings, roads/paths, and campus facilities from
@@ -83,6 +88,7 @@ See `docs/API.md` for details.
 - Auth: `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`
 - Public config: `GET /api/v1/config/public`
 - Health: `GET /api/v1/health`
+- Map explorer (public): `GET /api/v1/map/config`, `GET /api/v1/map/geojson`, `GET /api/v1/map/search?q=`
 - Campus/map (auth): `GET/POST/PATCH/DELETE /api/v1/campus`
 - Categories (auth; admin manage): `GET/POST /api/v1/categories`
 - Markers (auth; owner/admin modify): `GET/POST/PATCH/DELETE /api/v1/markers`

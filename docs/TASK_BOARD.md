@@ -38,7 +38,7 @@ Rules live in `docs/BRANCH_RULES.md`. Only the lead merges to `main`.
 
 | # | Task | Owner | Status | DoD |
 |---|---|---|---|---|
-| P1-1 | Client-side search, fly-to, detail card | Jamiul | PARTIAL | search filters 183 features and flies to result |
+| P1-1 | Client-side search, fly-to, detail card | Jamiul | PARTIAL | search filters 183 features and flies to result; `/map3d` now provides public search/fly-to/detail over the GeoJSON snapshot |
 | P1-2 | Marker clustering at low zoom | Jamiul | OPEN | clusters render, expand on click |
 | P1-3 | Distance/direction/walking + nearby | Jamiul | OPEN | distance and nearby list correct |
 | P1-4 | Mobile bottom sheet | Jamiul / Arfin | OPEN | usable layout on phone widths |
@@ -49,6 +49,7 @@ Rules live in `docs/BRANCH_RULES.md`. Only the lead merges to `main`.
 | P1-9 | Verified/enriched data + QR links | Deep | PARTIAL | provenance + enrichment validated |
 | P1-10 | Deployment runbook (systemd/Nginx/Vercel) | Romen / Montaherul | DONE | `docs/DEPLOYMENT.md`, `SPLIT_DEPLOYMENT.md`, `deploy/*` |
 | P1-11 | Tile QA + docs | Jamiul / Montaherul | DONE | `docs/MAP_TILES.md`, 403 root cause, fallback verified |
+| P1-12 | MapLibre 3D foundation (plan sprint 1) | Montaherul | PARTIAL | `/map3d` + `/explore` serve a MapLibre view with OSM tiles, 2D/3D toggle (estimated 9 m extrusions), layer toggles, search, feature details, and public `/api/v1/map/*` GeoJSON APIs; browser smoke verified, full UI polish/mobile audit still open |
 
 ## P2 — polish
 

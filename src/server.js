@@ -21,6 +21,7 @@ const markerRoutes = require('./modules/markers/routes');
 const locationRoutes = require('./modules/locations/routes');
 const adminRoutes = require('./modules/admin/routes');
 const auditRoutes = require('./modules/audit/routes');
+const mapRoutes = require('./modules/map/routes');
 const locationService = require('./modules/locations/service');
 const { emitLocationRemoved } = require('./modules/locations/delivery');
 const { registerSockets } = require('./sockets');
@@ -106,6 +107,8 @@ function createServerApp({ sessionStore } = {}) {
       selectedAudience: true,
       pauseResume: true,
       staleAfterMs: locationService.STALE_AFTER_MS,
+      map3d: true,
+      mapSearch: true,
     },
     tiles: toPublicTileConfig(config.tiles),
   }));
@@ -118,6 +121,7 @@ function createServerApp({ sessionStore } = {}) {
   app.use('/api/v1/location', locationRoutes);
   app.use('/api/v1/admin', adminRoutes);
   app.use('/api/v1/audit', auditRoutes);
+  app.use('/api/v1/map', mapRoutes);
 
   app.use(express.static(path.join(config.root, 'public')));
 
@@ -140,6 +144,8 @@ function createServerApp({ sessionStore } = {}) {
     return res.sendFile(path.join(config.root, 'public', 'pages', 'register.html'));
   });
   app.get('/map', (_req, res) => res.sendFile(path.join(config.root, 'public', 'pages', 'map.html')));
+  app.get('/map3d', (_req, res) => res.sendFile(path.join(config.root, 'public', 'pages', 'map3d.html')));
+  app.get('/explore', (_req, res) => res.sendFile(path.join(config.root, 'public', 'pages', 'map3d.html')));
   app.get('/dashboard', (_req, res) => res.sendFile(path.join(config.root, 'public', 'pages', 'map.html')));
   app.get('/live-location', (_req, res) => res.sendFile(path.join(config.root, 'public', 'pages', 'map.html')));
   app.get('/profile', (_req, res) => res.sendFile(path.join(config.root, 'public', 'pages', 'map.html')));
