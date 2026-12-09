@@ -5,7 +5,8 @@
   <meta name="iiuc-api-base" content="" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Admin · Campus - IIUC Live Campus Map</title>
-  <link rel="stylesheet" href="/css/app.css" />
+  <link rel="stylesheet" href="../css/app.css" />
+  <link rel="stylesheet" href="../css/atlas.css" />
 </head>
 <body class="admin-page">
   <div class="app-shell">
@@ -68,7 +69,7 @@
     </div>
     <footer class="admin-footer">IIUC Live Campus Map &middot; Admin</footer>
   </div>
-  <script src="/js/config.js"></script><script src="/js/app.js"></script>
+  <script src="../js/config.js"></script><script src="../js/app.js"></script>
   <script>
     const msg = $('#msg');
     function show(t, cls='status'){ msg.textContent=t; msg.className=cls; }
@@ -155,7 +156,7 @@
     $('#campusReset').onclick = ()=>fillForm(null);
     $('#filterForm').onsubmit = async (e)=>{ e.preventDefault(); await loadCampus(); };
     $('#fRefresh').onclick = async ()=>{ await loadCampus(); };
-    $('#logout').onclick = async ()=>{ try{ await api('/api/v1/auth/logout',{method:'POST'}); location.href='/login'; } catch(e){ show(e.message,'status error'); } };
+    $('#logout').onclick = async ()=>{ try{ await api('/api/v1/auth/logout',{method:'POST'}); location.href=(window.IIUC&&IIUC.appUrl?IIUC.appUrl('/login'):'/login'); } catch(e){ show(e.message,'status error'); } };
     init();
   </script>
 </body>

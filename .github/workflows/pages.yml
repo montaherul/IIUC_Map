@@ -1,0 +1,80 @@
+﻿name: Deploy static site to GitHub Pages
+
+on:
+  push:
+    branches: ["main", "montaherul"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages-${{ github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Prepare static site
+        run: |
+          mkdir -p _site
+          cp -R public/* _site/
+          # Include a snapshot of campus GeoJSON for the 3D explorer if present.
+          if [ -f data/iiuc-campus.geojson ]; then
+            mkdir -p _site/api/v1/map
+            cat > _site/api/v1/map/config.json <<'JSON'
+          {"ok":true,"data":{"map":{"center":[91.724368,22.495154],"zoom":16,"minZoom":13,"maxZoom":19},"tiles":{"defaultProvider":"osm-standard","referrerPolicy":"strict-origin-when-cross-origin","errorThreshold":6,"providers":[{"id":"osm-standard","label":"OpenStreetMap Standard","urlTemplate":"https://tile.openstreetmap.org/{z}/{x}/{y}.png","attribution":"&copy; <a href=\"https://www.openstreetmap.org/copyright\" target=\"_blank\" rel=\"noopener\">OpenStreetMap</a> contributors","minZoom":0,"maxZoom":19,"policyUrl":"https://operations.osmfoundation.org/policies/tiles/","policySummary":"Best-effort interactive use only.","requiresReferer":true}]},"attribution":{"osm":"OpenStreetMap contributors (ODbL)","note":"Static GitHub Pages snapshot; heights are estimated."}}}
+          JSON
+            python3 - <<'PY'
+          import json, pathlib
+          src = json.loads(pathlib.Path('data/iiuc-campus.geojson').read_text(encoding='utf-8'))
+          feats = src.get('features', [])
+          kinds = {'building':0,'road':0,'poi':0}
+          for f in feats:
+              k = (f.get('properties') or {}).get('kind')
+              if k in kinds: kinds[k]+=1
+          out = {
+            'ok': True,
+            'data': {
+              'geojson': src,
+              'metadata': {
+                'counts': {'total': len(feats), 'buildings': kinds['building'], 'roads': kinds['road'], 'facilities': kinds['poi']},
+                'bounds': [91.7120,22.4860,91.7365,22.5045],
+                'source': 'OpenStreetMap snapshot (static Pages build)'
+              }
+            }
+          }
+          pathlib.Path('_site/api/v1/map/geojson.json').write_text(json.dumps(out, ensure_ascii=False), encoding='utf-8')
+          PY
+          fi
+          # SPA-ish fallback for clean URLs
+          cp _site/index.html _site/404.html
+          touch _site/.nojekyll
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    # Deploy only from main (or manual run). PRs/builds on other branches only verify the static bundle.
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,225 @@
+/*
+ * IIUC ATLAS theme
+ * Shared dark visual language for every page (ported from the campus explorer).
+ * Loaded after app.css so it overrides legacy colours without changing markup.
+ */
+:root {
+  color-scheme: dark;
+  --bg: #080d14;
+  --bg-2: #0d1823;
+  --panel: #101a27;
+  --panel-soft: #0c1723;
+  --panel-solid: #101a27;
+  --text: #edf5f5;
+  --muted: #8294a7;
+  --accent: #8cf0cf;
+  --accent-strong: #67c8b6;
+  --accent-text: #09231e;
+  --info: #8aa7ff;
+  --warn: #f2c675;
+  --danger: #f08a8a;
+  --line: rgba(164,190,210,.13);
+  --focus: #8cf0cf;
+  --radius: 13px;
+  --shadow: 0 18px 50px rgba(0,0,0,.35);
+}
+[hidden] { display: none !important; }
+* { box-sizing: border-box; }
+html { color-scheme: dark; }
+body {
+  background: radial-gradient(ellipse at 78% -12%, #173b43 0, transparent 38%), var(--bg);
+  color: var(--text);
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+a { color: #9edfd0; }
+a:hover { color: var(--accent); }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+::selection { background: #8cf0cf33; color: #fff; }
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #263e4a; border-radius: 9px; }
+
+/* Header / shell */
+.app-shell, .admin-page { min-height: 100vh; }
+.app-header, header, .admin-header {
+  min-height: 68px;
+  padding: 12px 22px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(13,24,35,.96), rgba(9,16,25,.92));
+  backdrop-filter: blur(18px);
+}
+.brand::before, .app-header .brand::before {
+  content: 'II';
+  display: grid;
+  place-items: center;
+  height: 34px;
+  width: 34px;
+  flex: none;
+  border-radius: 11px;
+  background: linear-gradient(145deg, #b4ffe7, #3b9d91);
+  color: #09221f;
+  font: 700 13px 'Space Grotesk', sans-serif;
+  box-shadow: 0 0 24px #71e4c133;
+}
+.brand h1, .app-header h1, header h1, .admin-header h1 {
+  font: 600 16px 'Space Grotesk', sans-serif;
+  letter-spacing: .02em;
+  background: none;
+  -webkit-background-clip: initial;
+  background-clip: initial;
+  color: var(--text);
+}
+.brand-sub { font-size: 9px; letter-spacing: .15em; text-transform: uppercase; color: #78909d; }
+.app-nav a, .app-nav button, nav.row a, nav.row button, .admin-actions a, .admin-actions button {
+  font-size: 10px;
+  letter-spacing: .02em;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 8px 11px;
+  background: #101d29;
+  color: #b5c9cc;
+  text-decoration: none;
+  transition: background .18s, border-color .18s, color .18s;
+}
+.app-nav a:hover, .app-nav button:hover, nav.row a:hover, nav.row button:hover,
+.admin-actions a:hover, .admin-actions button:hover {
+  background: #17362f;
+  border-color: #71e4c355;
+  color: #b7f5e0;
+}
+.app-nav a[aria-current="page"], .side-nav a[aria-current="page"] {
+  background: #17362f;
+  border-color: #71e4c355;
+  color: #b7f5e0;
+}
+.statusbar {
+  background: rgba(10,18,29,.72);
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: .02em;
+}
+.badge {
+  border-radius: 999px;
+  border-color: var(--line);
+  background: #0c1723;
+  color: #9eb7b2;
+  font-size: 10px;
+}
+.badge::before { background: #63e5ae; box-shadow: 0 0 8px #63e5ae; }
+.badge.ok { color: #b7f5e0; border-color: #71e4c355; } .badge.ok::before { background: #63e5ae; }
+.badge.warn { color: #fde68a; border-color: #f59e0b55; } .badge.warn::before { background: #f59e0b; }
+.badge.err { color: #fecaca; border-color: #ef444455; } .badge.err::before { background: #ef4444; }
+.badge.info { color: #c7d2fe; border-color: #8aa7ff55; } .badge.info::before { background: var(--info); }
+.app-sidebar, .admin-sidebar {
+  background: linear-gradient(180deg, rgba(17,29,42,.98), rgba(11,19,29,.98));
+  border-right: 1px solid var(--line);
+  padding: 22px 14px;
+}
+.app-sidebar h2, .admin-sidebar h2 {
+  font-size: 9px; letter-spacing: .17em; text-transform: uppercase; color: #78909d;
+}
+.side-nav a { border-radius: 9px; font-size: 11px; color: #b5c9cc; border-color: transparent; }
+.side-nav a:hover { background: #172b34; color: #b7f5e0; }
+.side-nav a[aria-current="page"] { background: #17362f; border-color: #71e4c355; color: #b7f5e0; }
+.app-main, main, .admin-main { padding: 22px; }
+.app-footer, .admin-footer { border-top: 1px solid var(--line); color: #748a98; font-size: 10px; }
+
+/* Content */
+.card, .stat, .health-card, .settings-kv {
+  background: linear-gradient(155deg, rgba(20,38,49,.92), rgba(11,21,31,.95));
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  padding: 18px;
+  box-shadow: 0 12px 40px rgba(0,0,0,.22);
+}
+.card h2, .card h3, .app-main h2, .admin-main h2 {
+  font-family: 'Space Grotesk', sans-serif;
+  letter-spacing: .01em;
+}
+.hero {
+  padding: 30px 26px;
+  background:
+    radial-gradient(circle at 88% 15%, #8cf0cf1c, transparent 32%),
+    linear-gradient(145deg, rgba(20,38,49,.95), rgba(11,21,31,.96));
+}
+.hero h2 { font-size: clamp(24px, 3.2vw, 36px); margin: 0 0 10px; }
+.hero p { max-width: 720px; }
+.muted { color: var(--muted); }
+.eyebrow { font-size: 9px; letter-spacing: .17em; text-transform: uppercase; color: #78909d; font-weight: 700; }
+
+label { color: #9eb0bd; font-size: 11px; }
+input, select, textarea {
+  background: #0a131e;
+  color: #e9f6f4;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+input::placeholder, textarea::placeholder { color: #637686; }
+input:focus, select:focus, textarea:focus { border-color: #71e4c355; }
+button, .primary, .secondary, .danger {
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  font-size: 11px;
+  padding: 10px 13px;
+  background: #101d29;
+  color: #b5c9cc;
+  transition: background .18s, border-color .18s, color .18s;
+}
+button:hover { background: #17362f; border-color: #71e4c355; color: #b7f5e0; }
+button.primary, .primary, a.primary, button[type="submit"].primary {
+  background: linear-gradient(100deg, #83edcc, #67c8b6);
+  color: var(--accent-text);
+  border-color: transparent;
+  font-weight: 700;
+}
+button.primary:hover, .primary:hover { background: linear-gradient(100deg, #9bf5da, #75d6c3); color: var(--accent-text); }
+button.secondary, .secondary { background: #101d29; color: #b5c9cc; }
+button.danger, .danger { background: rgba(239,68,68,.16); border-color: #ef444455; color: #fecaca; }
+.actions .primary, .actions .secondary, .actions a {
+  display: inline-flex; align-items: center; justify-content: center;
+  text-decoration: none;
+}
+.status { color: var(--muted); font-size: 11px; }
+.error, .status.error { color: #fca5a5; }
+.ok, .status.ok { color: #8cf0cf; }
+.notice {
+  border-radius: 10px;
+  border-color: var(--line);
+  background: #0c1723;
+  font-size: 11px;
+}
+.notice.info { border-color: #8aa7ff55; color: #c7d2fe; background: #111c33; }
+.notice.success { border-color: #71e4c355; color: #b7f5e0; background: #102b28; }
+.notice.warn { border-color: #f59e0b55; color: #fde68a; background: #2b2415; }
+.notice.error { border-color: #ef444455; color: #fecaca; background: #2b1519; }
+.empty { border-color: var(--line); color: var(--muted); background: #0c1723; font-size: 11px; }
+.spinner { border-color: #334155; border-top-color: var(--accent); }
+
+.stats { gap: 12px; }
+.stat .value, .temp-pw { color: var(--accent); }
+.stat .label, .stat .sub { color: var(--muted); }
+td.coords, code, .settings-kv .key { color: #9edfd0; }
+th, td { border-bottom-color: var(--line); font-size: 11px; }
+th { color: #78909d; letter-spacing: .06em; text-transform: uppercase; font-size: 9px; }
+.list > div { border-bottom-color: var(--line); }
+#map { border-color: var(--line); }
+
+/* Leaflet controls follow the atlas palette */
+.leaflet-bar a, .leaflet-bar a:hover {
+  background: #101d29; color: #b7f5e0; border-bottom-color: var(--line);
+}
+.leaflet-control-attribution {
+  background: rgba(8,18,27,.85) !important; color: #82949c !important;
+}
+.leaflet-control-attribution a { color: #a9c9bd !important; }
+.leaflet-tooltip { background: #0f172a; color: #edf5f5; border: 1px solid #334155; }
+
+@media (max-width: 860px) {
+  .app-header, header, .admin-header { padding: 10px 12px; }
+  .app-main, main, .admin-main { padding: 14px; }
+}
