@@ -16,7 +16,7 @@ In a split deployment the base host is the API server (for example `https://api.
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | GET | `/health` | no | Service health/time. |
-| GET | `/config/public` | no | App name, registration flag, feature flags (`registrationApproval`, `selectedAudience`, `pauseResume`, `staleAfterMs`), and compliant tile provider config. |
+| GET | `/config/public` | no | App name, registration flag, feature flags (`registrationApproval`, `selectedAudience`, `pauseResume`, `staleAfterMs`, `map3d`, `mapSearch`), and compliant tile provider config. |
 
 ## Auth
 | Method | Path | Auth | Body | Notes |
@@ -29,6 +29,9 @@ In a split deployment the base host is the API server (for example `https://api.
 ## Campus / map
 | Method | Path | Auth | Notes |
 |---|---|---|---|
+| GET | `/map/config` | no | Public MapLibre explorer config: center/zoom/bounds, tile providers, and GeoJSON metadata (source, license, counts, height mode). |
+| GET | `/map/geojson` | no | Public campus GeoJSON FeatureCollection + metadata. Source is `data/iiuc-campus.geojson` (OpenStreetMap-derived, ODbL). |
+| GET | `/map/search?q=` | no | Public campus feature search. Query: `q` (required for results), optional `limit` (max 50). |
 | GET | `/campus` | yes | List active campus locations. Query: `q`, `categoryId`, `verifiedOnly`, `limit` (max 500), `offset`. |
 | POST | `/campus` | admin | Create campus location: `name, latitude, longitude, description?, categoryId?, source?, verifiedAt?, isVerified?, isActive?`. Audited. |
 | PATCH | `/campus/:id` | admin | Update fields. Audited. |

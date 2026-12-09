@@ -58,7 +58,7 @@
     try { data = await res.json(); } catch (_) {}
     if (res.status === 401 || data.error?.code === 'UNAUTHORIZED') {
       const here = window.location.pathname;
-      if (!/^\/(login|register|\/?$)/.test(here)) {
+      if (!opts.noRedirectOnAuth && !/^\/(login|register|\/?$)/.test(here)) {
         window.location.href = `/login?next=${encodeURIComponent(here + window.location.search)}&reason=session`;
         throw Object.assign(new Error('Session expired'), { data, status: res.status, handled: true });
       }
@@ -79,7 +79,7 @@
   }
 
   async function loadSession() {
-    try { state.user = (await api('/api/v1/auth/me')).data.user; }
+    try { state.user = (await api('/api/v1/auth/me', { noRedirectOnAuth: true })).data.user; }
     catch (_) { state.user = null; }
     return state.user;
   }
@@ -94,6 +94,7 @@
     const publicItems = [
       { href: '/', label: 'Home' },
       { href: '/map', label: 'Map' },
+      { href: '/map3d', label: '3D Map' },
     ];
     if (!user) {
       publicItems.push({ href: '/login', label: 'Login' });
@@ -103,6 +104,7 @@
     const items = [
       { href: roleHome(user), label: user.role === 'admin' ? 'Admin' : 'Dashboard' },
       { href: '/map', label: 'Map' },
+      { href: '/map3d', label: '3D Map' },
       { href: '/live-location', label: 'Live Location' },
       { href: '/profile', label: 'Profile' },
       { href: '/settings', label: 'Settings' },

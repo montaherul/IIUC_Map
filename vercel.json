@@ -9,6 +9,8 @@
     { "source": "/login", "destination": "/pages/login.html" },
     { "source": "/register", "destination": "/pages/register.html" },
     { "source": "/map", "destination": "/pages/map.html" },
+    { "source": "/map3d", "destination": "/pages/map3d.html" },
+    { "source": "/explore", "destination": "/pages/map3d.html" },
     { "source": "/dashboard", "destination": "/pages/map.html" },
     { "source": "/live-location", "destination": "/pages/map.html" },
     { "source": "/profile", "destination": "/pages/map.html" },
