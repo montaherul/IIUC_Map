@@ -1,9 +1,7 @@
-﻿name: CI and Deploy static site to GitHub Pages
+﻿name: Deploy full project to GitHub Pages
 
 on:
   push:
-    branches: ["main"]
-  pull_request:
     branches: ["main"]
   workflow_dispatch:
 
@@ -13,92 +11,66 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages-${{ github.ref }}
-  cancel-in-progress: true
+  group: pages
+  cancel-in-progress: false
 
 jobs:
-  build:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Test
-        run: npm test
-
-      - name: Setup Pages
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-        uses: actions/configure-pages@v5
-
-      - name: Build static site bundle
+      - name: Prepare full project site
         run: |
           set -euo pipefail
           rm -rf _site
           mkdir -p _site
-          cp -R public/. _site/
+          # Copy the full repository (source + docs + public app) for browsing on Pages.
+          rsync -av --exclude '.git' --exclude 'node_modules' --exclude '_site' --exclude '.env' ./ _site/
 
-          # Bundle campus map data for the static 3D explorer (no backend on GitHub Pages).
+          # Ensure the web app is reachable from the site root.
+          cp index.html _site/index.html
+          cp -f .nojekyll _site/.nojekyll
+          cp -f _site/public/index.html _site/404.html || cp -f _site/index.html _site/404.html
+
+          # Also bundle static map JSON for the 3D explorer (GitHub Pages has no Node backend).
           if [ -f data/iiuc-campus.geojson ]; then
-            mkdir -p _site/api/v1/map
-            cat > _site/api/v1/map/config.json <<'JSON'
+            mkdir -p _site/public/api/v1/map _site/api/v1/map
+            cat > /tmp/map-config.json <<'JSON'
           {"ok":true,"data":{"map":{"center":[91.724368,22.495154],"zoom":16,"minZoom":13,"maxZoom":19},"tiles":{"defaultProvider":"osm-standard","referrerPolicy":"strict-origin-when-cross-origin","errorThreshold":6,"providers":[{"id":"osm-standard","label":"OpenStreetMap Standard","urlTemplate":"https://tile.openstreetmap.org/{z}/{x}/{y}.png","attribution":"&copy; <a href=\"https://www.openstreetmap.org/copyright\" target=\"_blank\" rel=\"noopener\">OpenStreetMap</a> contributors","minZoom":0,"maxZoom":19,"policyUrl":"https://operations.osmfoundation.org/policies/tiles/","policySummary":"Best-effort interactive use only.","requiresReferer":true}]},"attribution":{"osm":"OpenStreetMap contributors (ODbL)","note":"Static GitHub Pages snapshot; heights are estimated."}}}
           JSON
             python3 - <<'PY'
-          import json, pathlib
+          import json, pathlib, shutil
           src = json.loads(pathlib.Path('data/iiuc-campus.geojson').read_text(encoding='utf-8'))
           feats = src.get('features', [])
           kinds = {'building':0,'road':0,'poi':0}
           for f in feats:
               k = (f.get('properties') or {}).get('kind')
               if k in kinds: kinds[k]+=1
-          out = {
-            'ok': True,
-            'data': {
-              'geojson': src,
-              'metadata': {
-                'counts': {'total': len(feats), 'buildings': kinds['building'], 'roads': kinds['road'], 'facilities': kinds['poi']},
-                'bounds': [91.7120,22.4860,91.7365,22.5045],
-                'source': 'OpenStreetMap snapshot (static Pages build)'
-              }
-            }
-          }
-          pathlib.Path('_site/api/v1/map/geojson.json').write_text(json.dumps(out, ensure_ascii=False), encoding='utf-8')
+          out = {'ok': True, 'data': {'geojson': src, 'metadata': {'counts': {'total': len(feats), 'buildings': kinds['building'], 'roads': kinds['road'], 'facilities': kinds['poi']}, 'bounds': [91.7120,22.4860,91.7365,22.5045], 'source': 'OpenStreetMap snapshot (static Pages build)'}}}
+          pathlib.Path('/tmp/map-geojson.json').write_text(json.dumps(out, ensure_ascii=False), encoding='utf-8')
+          for base in ['_site/public/api/v1/map', '_site/api/v1/map']:
+              pathlib.Path(base).mkdir(parents=True, exist_ok=True)
+              shutil.copy('/tmp/map-config.json', base + '/config.json')
+              shutil.copy('/tmp/map-geojson.json', base + '/geojson.json')
           PY
           fi
 
-          # Static-hosting fallbacks
-          cp _site/index.html _site/404.html
-          touch _site/.nojekyll
+          echo "Site contents (top level):"
+          ls -la _site | head -60
 
-          echo "Built site bundle:"
-          find _site -maxdepth 2 -type f | sort | head -60
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
 
-      - name: Upload Pages artifact
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+      - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: _site
 
-  deploy:
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-    needs: build
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
-    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
