@@ -5,6 +5,9 @@
   <meta name="iiuc-api-base" content="" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Register</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../css/app.css" />
   <link rel="stylesheet" href="../css/atlas.css" />
 </head>
@@ -47,7 +50,7 @@
   <script src="../js/config.js"></script><script src="../js/app.js"></script>
   <script>
     (async () => {
-      const shell = await IIUC.renderShell({ publicOnly: true });
+      const shell = await IIUC.renderShell({ shell: 'public' });
       if (shell?.redirected) return;
       if (shell?.config?.registrationEnabled === false) {
         IIUC.setNotice($('#regNotice'), 'warn', 'Registration is currently disabled.');

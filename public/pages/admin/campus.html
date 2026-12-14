@@ -5,8 +5,11 @@
   <meta name="iiuc-api-base" content="" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Admin · Campus - IIUC Live Campus Map</title>
-  <link rel="stylesheet" href="../../css/app.css" />
-  <link rel="stylesheet" href="../../css/atlas.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/app.css" />
+  <link rel="stylesheet" href="../css/atlas.css" />
 </head>
 <body class="admin-page">
   <div class="app-shell">
@@ -14,17 +17,13 @@
       <h1>Admin &middot; Campus</h1>
       <div class="admin-session" id="session">checking&hellip;</div>
       <div class="admin-actions">
-        <nav class="row">
-          <a href="/admin/dashboard">Dashboard</a>
-          <a href="/map">Map</a>
-          <button id="logout">Logout</button>
-        </nav>
+        <nav id="app-nav" class="app-nav" aria-label="Primary"><a href="/">View site</a><a href="/admin/dashboard">Dashboard</a><a href="/map">Map</a><a href="/map3d">3D Map</a></nav><button id="logout">Logout</button>
       </div>
     </header>
     <div class="app-body">
-      <aside class="admin-sidebar">
+      <aside class="admin-sidebar" data-shell-sidebar>
         <h2>Admin</h2>
-        <nav class="side-nav">
+        <nav class="side-nav" id="side-nav">
           <a href="/admin/dashboard">Dashboard</a>
           <a href="/admin/users">Users</a>
           <a href="/admin/campus" aria-current="page">Campus</a>
@@ -35,6 +34,7 @@
           <a href="/admin/settings">Settings</a>
           <a href="/admin/system-health">System health</a>
         </nav>
+        <p class="muted"><a href="/">View site</a></p>
       </aside>
       <main class="admin-main">
         <p id="msg" class="status"></p>
@@ -69,12 +69,13 @@
     </div>
     <footer class="admin-footer">IIUC Live Campus Map &middot; Admin</footer>
   </div>
-  <script src="../../js/config.js"></script><script src="../../js/app.js"></script>
+  <script src="../js/config.js"></script><script src="../js/app.js"></script>
   <script>
     const msg = $('#msg');
     function show(t, cls='status'){ msg.textContent=t; msg.className=cls; }
     let categories = [];
     async function init(){
+      try { const shell = await IIUC.renderShell({ requireAuth: true, roles: ['admin'] }); if (shell?.redirected || shell?.denied) return; } catch (_) {}
       try{
         const me = await api('/api/v1/auth/me');
         $('#session').textContent = `${me.data.user.display_name || me.data.user.email} (${me.data.user.role})`;
@@ -126,10 +127,10 @@
       });
       document.querySelectorAll('[data-del]').forEach(btn=>btn.onclick=async()=>{
         const item = (d.data.items||[]).find(x=>x.id==btn.dataset.del);
-        if (!confirm(`${btn.textContent.startsWith('Deactivate')?'Deactivate':'Activate'} ${esc(item.name)}?`)) return;
+        if (!(await IIUC.confirmAction(`${btn.textContent.startsWith('Deactivate')?'Deactivate':'Activate'} ${item.name}?`, btn.textContent.startsWith('Deactivate') ? 'Deactivate' : 'Activate'))) return;
         try{
           await api(`/api/v1/campus/${btn.dataset.del}`,{method:'PATCH',body:JSON.stringify({isActive:!item.is_active})});
-          await loadCampus(); show(item.is_active?'Location deactivated.':'Location activated.','status ok');
+          await loadCampus(); show(item.is_active?'Location deactivated.':'Location activated.','status ok'); IIUC.toast(item.is_active?'Location deactivated.':'Location activated.', 'success');
         } catch(e){ show(e.message,'status error'); }
       });
     }
@@ -150,7 +151,7 @@
         const id = fd.get('id');
         if (id) await api(`/api/v1/campus/${id}`,{method:'PATCH',body:JSON.stringify(body)});
         else await api('/api/v1/campus',{method:'POST',body:JSON.stringify(body)});
-        fillForm(null); await loadCampus(); show(id?'Location updated.':'Location created.','status ok');
+        fillForm(null); await loadCampus(); show(id?'Location updated.':'Location created.','status ok'); IIUC.toast(id?'Location updated.':'Location created.', 'success');
       } catch(err){ show(err.message,'status error'); }
     };
     $('#campusReset').onclick = ()=>fillForm(null);

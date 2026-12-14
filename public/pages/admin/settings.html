@@ -5,8 +5,16 @@
   <meta name="iiuc-api-base" content="" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Admin · Settings - IIUC Live Campus Map</title>
+<<<<<<< HEAD
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/app.css" />
+  <link rel="stylesheet" href="../css/atlas.css" />
+=======
   <link rel="stylesheet" href="../../css/app.css" />
   <link rel="stylesheet" href="../../css/atlas.css" />
+>>>>>>> origin/main
 </head>
 <body class="admin-page">
   <div class="app-shell">
@@ -14,17 +22,13 @@
       <h1>Admin &middot; Settings</h1>
       <div class="admin-session" id="session">checking&hellip;</div>
       <div class="admin-actions">
-        <nav class="row">
-          <a href="/admin/dashboard">Dashboard</a>
-          <a href="/map">Map</a>
-          <button id="logout">Logout</button>
-        </nav>
+        <nav id="app-nav" class="app-nav" aria-label="Primary"><a href="/">View site</a><a href="/admin/dashboard">Dashboard</a><a href="/map">Map</a><a href="/map3d">3D Map</a></nav><button id="logout">Logout</button>
       </div>
     </header>
     <div class="app-body">
-      <aside class="admin-sidebar">
+      <aside class="admin-sidebar" data-shell-sidebar>
         <h2>Admin</h2>
-        <nav class="side-nav">
+        <nav class="side-nav" id="side-nav">
           <a href="/admin/dashboard">Dashboard</a>
           <a href="/admin/users">Users</a>
           <a href="/admin/campus">Campus</a>
@@ -35,6 +39,7 @@
           <a href="/admin/settings" aria-current="page">Settings</a>
           <a href="/admin/system-health">System health</a>
         </nav>
+        <p class="muted"><a href="/">View site</a></p>
       </aside>
       <main class="admin-main">
         <p id="msg" class="status"></p>
@@ -48,6 +53,7 @@
     const msg = $('#msg');
     function show(t, cls='status'){ msg.textContent=t; msg.className=cls; }
     async function init(){
+      try { const shell = await IIUC.renderShell({ requireAuth: true, roles: ['admin'] }); if (shell?.redirected || shell?.denied) return; } catch (_) {}
       try{
         const me = await api('/api/v1/auth/me');
         $('#session').textContent = `${me.data.user.display_name || me.data.user.email} (${me.data.user.role})`;

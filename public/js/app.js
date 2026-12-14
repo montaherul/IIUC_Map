@@ -106,7 +106,7 @@
 
   function roleHome(user) {
     if (!user) return '/login';
-    if (user.role === 'admin') return '/admin';
+    if (user.role === 'admin') return '/admin/dashboard';
     return '/dashboard';
   }
 
@@ -122,15 +122,100 @@
       return publicItems;
     }
     const items = [
-      { href: roleHome(user), label: user.role === 'admin' ? 'Admin' : 'Dashboard' },
+      { href: roleHome(user), label: user.role === 'admin' ? 'Admin Dashboard' : 'Dashboard' },
       { href: '/map', label: 'Map' },
       { href: '/map3d', label: '3D Map' },
       { href: '/live-location', label: 'Live Location' },
       { href: '/profile', label: 'Profile' },
       { href: '/settings', label: 'Settings' },
     ];
-    if (user.role === 'admin') items.splice(1, 0, { href: '/admin', label: 'Admin' });
     return items;
+  }
+
+  function navGroups(user) {
+    if (!user) {
+      return [{ label: 'Main', items: [
+        { href: '/', label: 'Home' },
+        { href: '/map', label: 'Map' },
+        { href: '/map3d', label: '3D Map' },
+      ] }];
+    }
+    if (user.role === 'admin') {
+      return [
+        { label: 'Main', items: [
+          { href: '/map', label: 'Map' },
+          { href: '/map3d', label: '3D Map' },
+          { href: '/live-location', label: 'Live Location' },
+        ] },
+        { label: 'Admin', items: [
+          { href: '/admin/dashboard', label: 'Dashboard' },
+          { href: '/admin/users', label: 'Users' },
+          { href: '/admin/campus', label: 'Campus' },
+          { href: '/admin/markers', label: 'Markers' },
+          { href: '/admin/categories', label: 'Categories' },
+          { href: '/admin/locations', label: 'Locations' },
+          { href: '/admin/logs', label: 'Logs' },
+          { href: '/admin/settings', label: 'Settings' },
+          { href: '/admin/system-health', label: 'System health' },
+        ] },
+        { label: 'Account', items: [
+          { href: '/profile', label: 'Profile' },
+          { href: '/settings', label: 'Settings' },
+        ] },
+      ];
+    }
+    return [
+      { label: 'Main', items: [
+        { href: '/dashboard', label: 'Dashboard' },
+        { href: '/map', label: 'Map' },
+        { href: '/map3d', label: '3D Map' },
+        { href: '/live-location', label: 'Live Location' },
+      ] },
+      { label: 'Account', items: [
+        { href: '/profile', label: 'Profile' },
+        { href: '/settings', label: 'Settings' },
+      ] },
+    ];
+  }
+
+  function navLinkHtml(item, current) {
+    const active = (item.href.replace(/\/$/, '') || '/') === current ? ' aria-current="page"' : '';
+    return `<a href="${esc(appUrl(item.href))}"${active}>${esc(item.label)}</a>`;
+  }
+
+  function wireShellDrawer(container) {
+    if ($('#shellMenuBtn')) return;
+    const host = $('header') || $('[data-main]') || $('main');
+    if (!host || !container) return;
+    if (!container.id) container.id = 'side-nav';
+    const btn = document.createElement('button');
+    btn.id = 'shellMenuBtn';
+    btn.type = 'button';
+    btn.className = 'shell-menu-btn';
+    btn.setAttribute('aria-label', 'Open navigation');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-controls', container.id);
+    btn.textContent = 'Menu';
+    host.prepend(btn);
+    let overlay = $('.shell-overlay');
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.className = 'shell-overlay';
+      overlay.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(overlay);
+    }
+    const setOpen = (open) => {
+      document.body.classList.toggle('shell-open', open);
+      btn.setAttribute('aria-expanded', String(open));
+      btn.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
+      if (open) container.querySelector('a')?.focus();
+      else btn.focus();
+    };
+    btn.addEventListener('click', () => setOpen(!document.body.classList.contains('shell-open')));
+    overlay.addEventListener('click', () => setOpen(false));
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && document.body.classList.contains('shell-open')) setOpen(false);
+    });
   }
 
   function updateBadges() {
@@ -177,20 +262,74 @@
     const appName = $('#app-name'); if (appName) appName.textContent = cfg.appName;
     $$('[data-app-name]').forEach((el) => { el.textContent = cfg.appName; });
 
-    const nav = $('#app-nav') || $('header nav.row') || $('header nav');
-    if (nav) {
-      const items = navItems(state.user, cfg);
-      const current = here;
-      const logoutBtn = state.user ? `<button type="button" class="secondary" data-logout>Logout</button>` : '';
-      nav.innerHTML = items.map((i) => `<a href="${esc(appUrl(i.href))}"${(i.href.replace(/\/$/, '') || '/') === current ? ' aria-current="page"' : ''}>${esc(i.label)}</a>`).join('') + logoutBtn;
-      nav.querySelector('[data-logout]')?.addEventListener('click', logout);
+    // Shell variant: explicit opts.shell wins; otherwise app when signed in.
+    // Legacy .app-frame pages (fullscreen 3D) skip badge injection and the
+    // bottom nav; the 3D page now uses the standard dashboard shell, so
+    // this only matters if an old .app-frame element ever reappears.
+    let shell = (opts.shell === 'public' || opts.shell === 'app')
+      ? opts.shell
+      : (state.user ? 'app' : 'public');
+    const isAppFrame = !!document.querySelector('.app-frame');
+
+    const appNav = $('#app-nav');
+    const fallbackNav = $('header nav.row') || $('header nav');
+    if (shell === 'app' && state.user) {
+      // App topbar shows only the user chip; page sidebars/bottom nav own
+      // navigation and logout. Fallback navs without #app-nav are page-owned
+      // (e.g. /map's own #logout) and are left untouched.
+      if (appNav) {
+        appNav.innerHTML = `<span class="user-chip">${esc(state.user.display_name || '')} (${esc(state.user.role || '')})</span>`;
+      }
+      const header = $('header');
+      if (header && !isAppFrame && !$('#badge-session')) {
+        const meta = document.createElement('div');
+        meta.className = 'header-meta';
+        meta.innerHTML = '<span id="badge-online" class="badge">Online</span><span id="badge-session" class="badge">Session</span><span id="badge-socket" class="badge">Socket: idle</span>';
+        header.appendChild(meta);
+      }
+    } else {
+      const nav = appNav || fallbackNav;
+      if (nav) {
+        let items;
+        if (!state.user) {
+          items = navItems(null, cfg);
+        } else {
+          items = [
+            { href: roleHome(state.user), label: state.user.role === 'admin' ? 'Admin Dashboard' : 'Dashboard' },
+            { href: '/map', label: 'Map' },
+            { href: '/map3d', label: '3D Map' },
+          ];
+        }
+        const logoutBtn = state.user ? `<button type="button" class="secondary" data-logout>Logout</button>` : '';
+        nav.innerHTML = items.map((i) => navLinkHtml(i, here)).join('') + logoutBtn;
+        nav.querySelector('[data-logout]')?.addEventListener('click', logout);
+      }
     }
 
-    const side = $('#side-nav');
-    if (side && state.user) {
-      const items = navItems(state.user, cfg);
-      const current = here;
-      side.innerHTML = items.map((i) => `<a href="${esc(appUrl(i.href))}"${(i.href.replace(/\/$/, '') || '/') === current ? ' aria-current="page"' : ''}>${esc(i.label)}</a>`).join('');
+    const side = $('#side-nav') || $('#sideNav') || $('[data-shell-sidebar]');
+    if (shell === 'app' && state.user && side) {
+      side.innerHTML = navGroups(state.user).map((g) =>
+        `<div class="nav-group-label">${esc(g.label)}</div>` + g.items.map((i) => navLinkHtml(i, here)).join('')
+      ).join('');
+    }
+    if (shell === 'app' && side) wireShellDrawer(side);
+
+    if (shell === 'app' && state.user && !isAppFrame) {
+      if (!document.querySelector('.shell-bottom-nav')) {
+        const bottomItems = [
+          { href: roleHome(state.user), label: state.user.role === 'admin' ? 'Admin Dashboard' : 'Dashboard' },
+          { href: '/map', label: 'Map' },
+          { href: '/map3d', label: '3D Map' },
+          { href: '/live-location', label: 'Live Location' },
+          { href: '/profile', label: 'Profile' },
+        ];
+        const bottomNav = document.createElement('nav');
+        bottomNav.className = 'shell-bottom-nav';
+        bottomNav.setAttribute('aria-label', 'Primary mobile');
+        bottomNav.innerHTML = bottomItems.map((i) => navLinkHtml(i, here)).join('');
+        document.body.appendChild(bottomNav);
+      }
+      document.body.classList.add('has-bottom-nav');
     }
 
     // Static GitHub Pages uses .html files; rewrite root-relative links so the
@@ -203,10 +342,20 @@
       });
     }
 
+    // Every page gets the standard footer unless it already has one
+    // (admin pages use .admin-footer; the fullscreen 3D explorer uses
+    // its rail footer inside .app-frame instead).
+    if (!document.querySelector('footer') && !document.querySelector('.app-frame')) {
+      const footer = document.createElement('footer');
+      footer.className = 'app-footer';
+      footer.innerHTML = `<span>&copy; <span data-app-name>${esc(cfg.appName)}</span></span><span>Base map data &copy; OpenStreetMap contributors.</span>`;
+      document.body.appendChild(footer);
+    }
+
     updateBadges();
     window.addEventListener('online', updateBadges);
     window.addEventListener('offline', updateBadges);
-    return { config: cfg, user: state.user };
+    return { config: cfg, user: state.user, shell };
   }
 
   function connectSocket(onUpdate) {
@@ -224,10 +373,79 @@
     return socket;
   }
 
+  function toast(message, type) {
+    const kind = ['success', 'error', 'info'].includes(type) ? type : 'info';
+    let stack = $('.toast-stack');
+    if (!stack) {
+      stack = document.createElement('div');
+      stack.className = 'toast-stack';
+      stack.setAttribute('role', 'status');
+      stack.setAttribute('aria-live', 'polite');
+      document.body.appendChild(stack);
+    }
+    const el = document.createElement('div');
+    el.className = `toast toast-${kind}`;
+    el.textContent = String(message ?? '');
+    el.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+    const dismiss = () => el.remove();
+    el.addEventListener('click', dismiss);
+    stack.appendChild(el);
+    setTimeout(dismiss, 4500);
+    return el;
+  }
+
+  function confirmAction(message, confirmLabel) {
+    return new Promise((resolve) => {
+      const previouslyFocused = document.activeElement;
+      const backdrop = document.createElement('div');
+      backdrop.className = 'modal-backdrop';
+      const dialog = document.createElement('div');
+      dialog.className = 'confirm-dialog';
+      dialog.setAttribute('role', 'dialog');
+      dialog.setAttribute('aria-modal', 'true');
+      const text = String(message ?? '');
+      dialog.setAttribute('aria-label', text || 'Please confirm');
+      const p = document.createElement('p');
+      p.textContent = text;
+      const actions = document.createElement('div');
+      actions.className = 'confirm-actions';
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'button';
+      cancelBtn.textContent = 'Cancel';
+      const confirmBtn = document.createElement('button');
+      confirmBtn.type = 'button';
+      confirmBtn.className = 'button danger';
+      confirmBtn.textContent = confirmLabel || 'Confirm';
+      actions.append(cancelBtn, confirmBtn);
+      dialog.append(p, actions);
+      backdrop.appendChild(dialog);
+      let settled = false;
+      const settle = (value) => {
+        if (settled) return;
+        settled = true;
+        document.removeEventListener('keydown', onKeydown, true);
+        backdrop.remove();
+        if (previouslyFocused && previouslyFocused !== document.body && typeof previouslyFocused.focus === 'function') previouslyFocused.focus();
+        resolve(value);
+      };
+      const onKeydown = (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); settle(false); }
+      };
+      cancelBtn.addEventListener('click', () => settle(false));
+      confirmBtn.addEventListener('click', () => settle(true));
+      backdrop.addEventListener('click', (e) => { if (e.target === backdrop) settle(false); });
+      document.addEventListener('keydown', onKeydown, true);
+      document.body.appendChild(backdrop);
+      confirmBtn.focus();
+    });
+  }
+
   window.IIUC = {
     $, $$, esc, api, apiUrl, appUrl, routePath, basePath: BASE_PATH,
     isCrossOriginApi, socketUrl, formObject, setNotice, noticeHtml,
-    setLoading, loadConfig, loadSession, renderShell, roleHome, logout, connectSocket, state,
+    setLoading, loadConfig, loadSession, renderShell, roleHome, navItems, navGroups, logout, connectSocket, state,
+    toast, confirmAction,
   };
   window.api = api; window.$ = $; window.esc = esc; // compatibility for existing pages
 })();

@@ -1,7 +1,309 @@
-<!doctype html><html><head><meta name="iiuc-api-base" content="" /><meta charset=utf-8><title>live-location</title><link rel=stylesheet href=/css/app.css>
-  <link rel="stylesheet" href="../css/atlas.css" /></head><body>
-<header><h1>live-location</h1><nav class=row><a href=/dashboard>Dashboard</a><a href=/map>Map</a><a href=/live-location>Live Location</a><a href=/profile>Profile</a><a href=/settings>Settings</a><button id=logout>Logout</button></nav></header>
-<main><div class=card><p id=msg class=status></p></div></main>
-<script src=/js/config.js></script><script src=/js/app.js></script><script>
-document.getElementById('logout').onclick=async()=>{await api('/api/v1/auth/logout',{method:'POST'});location.href=(window.IIUC&&IIUC.appUrl?IIUC.appUrl('/login'):'/login');};
-</script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="iiuc-api-base" content="" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <title>Live Location - IIUC Live Campus Map</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/app.css" />
+  <link rel="stylesheet" href="../css/atlas.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand"><h1 id="app-name">IIUC Live Campus Map</h1></div>
+      <nav id="app-nav" class="app-nav" aria-label="Primary"></nav>
+      <div class="header-meta"><span id="badge-online" class="badge">Online</span><span id="badge-session" class="badge">Session</span><span id="badge-socket" class="badge">Socket: idle</span></div>
+    </header>
+    <div class="app-body">
+      <aside class="app-sidebar" data-shell-sidebar>
+        <nav id="side-nav" class="side-nav" aria-label="Primary"></nav>
+        <div style="flex:1"></div>
+        <button id="logoutBtn" class="button secondary" type="button">Logout</button>
+      </aside>
+      <main class="app-main">
+        <section class="card">
+          <p class="eyebrow">Your live location</p>
+          <h2>Live Location</h2>
+          <p class="muted">Sharing is opt-in, audience-restricted, and ends on stop, expiry, or stale timeout. Your browser only sends GPS while this page is sharing.</p>
+          <div id="llNotice" aria-live="polite"></div>
+          <div class="row">
+            <span id="llStateBadge" class="badge warn">Sharing: loading…</span>
+            <span id="llStatusText" class="muted">Loading sharing status…</span>
+          </div>
+          <div class="stack">
+            <div>
+              <label class="row"><input id="llConsent" type="checkbox" /> I consent to share my current GPS location</label>
+            </div>
+            <div>
+              <label class="label" for="llAudience">Audience</label>
+              <select id="llAudience">
+                <option value="all_authenticated">All authenticated users</option>
+                <option value="campus">Campus</option>
+                <option value="students">Students/teachers/admin</option>
+                <option value="teachers">Teachers/admin</option>
+                <option value="selected">Selected people only</option>
+              </select>
+            </div>
+            <div id="llSelectedWrap" hidden>
+              <label class="label" for="llSelectedUsers">Recipients</label>
+              <select id="llSelectedUsers" multiple size="3" aria-label="People who can see your location"></select>
+            </div>
+            <div>
+              <label class="label" for="llExpiry">Expiry</label>
+              <select id="llExpiry">
+                <option value="15">15 minutes</option>
+                <option value="30" selected>30 minutes</option>
+                <option value="60">1 hour</option>
+                <option value="240">4 hours</option>
+                <option value="720">12 hours</option>
+              </select>
+            </div>
+          </div>
+          <div class="actions">
+            <button id="llStart" class="button primary" type="button">Start sharing</button>
+            <button id="llPause" class="button secondary" type="button" hidden>Pause</button>
+            <button id="llResume" class="button secondary" type="button" hidden>Resume</button>
+            <button id="llStop" class="button danger" type="button">Stop sharing</button>
+          </div>
+          <p id="llGeo" class="status">GPS idle.</p>
+          <p id="llWhoText" class="muted">Who can see me: loading…</p>
+        </section>
+        <section class="card" aria-labelledby="llVisibleTitle">
+          <h3 id="llVisibleTitle">Visible to you now</h3>
+          <p class="muted">People whose live location you are currently allowed to see.</p>
+          <div id="llVisibleList" class="list"><span class="muted">Loading…</span></div>
+        </section>
+      </main>
+    </div>
+    <footer class="app-footer"><span>&copy; <span data-app-name>IIUC Live Campus Map</span></span><span>Base map data &copy; OpenStreetMap contributors.</span></footer>
+  </div>
+  <script src="../js/config.js"></script><script src="../js/app.js"></script>
+  <script>
+    (async () => {
+      const $id = (id) => document.getElementById(id);
+      const noticeEl = $id('llNotice');
+      const setNotice = (type, message) => { if (window.IIUC?.setNotice) IIUC.setNotice(noticeEl, type, message); else noticeEl.innerHTML = message ? `<div class="notice ${type}">${IIUC.esc(message)}</div>` : ''; };
+      const showError = (e) => setNotice('error', (e && e.message) || 'Something went wrong.');
+      const audienceLabel = (a) => ({
+        all_authenticated: 'All authenticated users', campus: 'Campus',
+        students: 'Students/teachers/admin', teachers: 'Teachers/admin',
+        selected: 'Selected people only', none: 'No one (not sharing)',
+      }[a] || a || 'No one (not sharing)');
+
+      document.getElementById('logoutBtn')?.addEventListener('click', async () => {
+        try { await IIUC.api('/api/v1/auth/logout', { method: 'POST' }); } catch (_) {}
+        location.href = IIUC.appUrl('/login');
+      });
+
+      let shell;
+      try { shell = await IIUC.renderShell({ requireAuth: true }); }
+      catch (e) {
+        setNotice('error', 'Could not load your session. Please sign in again.');
+        $id('llStateBadge').textContent = 'Sharing: unavailable';
+        $id('llStatusText').textContent = 'Sharing status unavailable.';
+        $id('llWhoText').textContent = 'Who can see me: unavailable.';
+        $id('llVisibleList').innerHTML = '<span class="muted">Visible list unavailable.</span>';
+        return;
+      }
+      if (shell?.redirected) return;
+      const me = shell.user;
+      // Admins can share/view here too; only /dashboard redirects admins away.
+      if (!me) {
+        setNotice('error', 'Your session could not be loaded. Please sign in again.');
+        return;
+      }
+
+      function toggleSelectedAudience() {
+        $id('llSelectedWrap').hidden = $id('llAudience').value !== 'selected';
+      }
+      function selectedAudienceIds() {
+        return Array.from($id('llSelectedUsers')?.selectedOptions || [])
+          .map((o) => Number(o.value)).filter((n) => Number.isInteger(n) && n > 0);
+      }
+      function setSelectedAudienceIds(ids) {
+        const wanted = new Set((ids || []).map(Number));
+        Array.from($id('llSelectedUsers')?.options || []).forEach((o) => { o.selected = wanted.has(Number(o.value)); });
+      }
+      async function loadAudienceCandidates() {
+        const select = $id('llSelectedUsers');
+        try {
+          const d = await IIUC.api('/api/v1/location/audience-candidates');
+          const items = (d && d.data && d.data.items) || [];
+          select.innerHTML = items.map((u) => `<option value="${IIUC.esc(u.id)}">${IIUC.esc(u.display_name)} (${IIUC.esc(u.role)})</option>`).join('')
+            || '<option value="" disabled>No other approved users yet</option>';
+        } catch (e) {
+          select.innerHTML = '<option value="" disabled>Recipients unavailable</option>';
+        }
+      }
+
+      let watchId = null;
+      async function stopSharingLocal(message) {
+        if (watchId != null && navigator.geolocation) navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+        if (message) $id('llGeo').textContent = message;
+      }
+      function setStateBadge(kind, text) {
+        const badge = $id('llStateBadge');
+        badge.className = 'badge ' + kind;
+        badge.textContent = text;
+      }
+      function startWatch() {
+        if (!navigator.geolocation) { setNotice('error', 'Geolocation not supported by this browser.'); return; }
+        if (watchId != null) navigator.geolocation.clearWatch(watchId);
+        watchId = navigator.geolocation.watchPosition(async (pos) => {
+          $id('llGeo').textContent = `GPS ${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)} (${Math.round(pos.coords.accuracy)}m)`;
+          try {
+            await IIUC.api('/api/v1/location/update', { method: 'POST', body: JSON.stringify({ latitude: pos.coords.latitude, longitude: pos.coords.longitude, accuracy: pos.coords.accuracy }) });
+          } catch (e) {
+            $id('llGeo').textContent = e.message;
+            if (['EXPIRED', 'NOT_SHARING', 'PAUSED'].includes(e.data?.error?.code)) {
+              await stopSharingLocal(e.message);
+              setNotice('error', e.message);
+              syncLocationStatus().catch(() => {});
+              loadVisible().catch(() => {});
+            }
+          }
+        }, (err) => { $id('llGeo').textContent = `GPS error: ${err.message}`; }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 });
+      }
+
+      async function loadVisible() {
+        try {
+          const d = await IIUC.api('/api/v1/location/visible');
+          const items = (d && d.data && d.data.items) || [];
+          $id('llVisibleList').innerHTML = items.map((i) => `<div><b>${IIUC.esc(i.displayName || 'User')}</b> <span class="muted">${IIUC.esc(i.role || '')}</span></div>`).join('')
+            || '<span class="muted">No visible live locations.</span>';
+        } catch (e) {
+          $id('llVisibleList').innerHTML = '<span class="muted">Visible list unavailable.</span>';
+        }
+      }
+
+      async function syncLocationStatus() {
+        try {
+          const res = await IIUC.api('/api/v1/location/status');
+          const prefs = res && res.data && res.data.prefs;
+          if (!prefs) {
+            setStateBadge('warn', 'Sharing: off');
+            $id('llStatusText').textContent = 'Not sharing your location.';
+            $id('llWhoText').textContent = 'Who can see me: no one (not sharing).';
+            $id('llPause').hidden = true;
+            $id('llResume').hidden = true;
+            return;
+          }
+          if (prefs.is_sharing) {
+            $id('llConsent').checked = true;
+            if (prefs.audience && prefs.audience !== 'none') $id('llAudience').value = prefs.audience;
+            toggleSelectedAudience();
+            if (prefs.audience === 'selected') setSelectedAudienceIds(prefs.selectedUserIds);
+            $id('llGeo').textContent = prefs.expires_at ? `Sharing enabled until ${prefs.expires_at}` : 'Sharing enabled.';
+            setStateBadge('ok', 'Sharing: on');
+            $id('llStatusText').textContent = prefs.expires_at ? `Sharing enabled until ${prefs.expires_at}` : 'Sharing enabled.';
+            $id('llWhoText').textContent = `Who can see me: ${audienceLabel(prefs.audience)}${prefs.expires_at ? ` until ${prefs.expires_at}` : ''}.`;
+          } else if (prefs.paused) {
+            // Paused keeps the audience but removes the live point until resumed.
+            if (prefs.audience && prefs.audience !== 'none') $id('llAudience').value = prefs.audience;
+            toggleSelectedAudience();
+            if (prefs.audience === 'selected') setSelectedAudienceIds(prefs.selectedUserIds);
+            $id('llConsent').checked = true;
+            $id('llGeo').textContent = 'Sharing paused. Resume to start again.';
+            setStateBadge('warn', 'Sharing: paused');
+            $id('llStatusText').textContent = 'Sharing paused. Resume to start again.';
+            $id('llWhoText').textContent = `Who can see me: no one right now (paused). Last audience: ${audienceLabel(prefs.audience)}.`;
+          } else {
+            setStateBadge('warn', 'Sharing: off');
+            $id('llStatusText').textContent = 'Not sharing your location.';
+            $id('llWhoText').textContent = 'Who can see me: no one (not sharing).';
+          }
+          const paused = !!prefs.paused && !prefs.is_sharing;
+          $id('llPause').hidden = !prefs.is_sharing;
+          $id('llResume').hidden = !paused;
+          if (paused) await stopSharingLocal('Sharing paused.');
+        } catch (_) {}
+      }
+
+      $id('llAudience').addEventListener('change', toggleSelectedAudience);
+
+      $id('llStart').addEventListener('click', async () => {
+        try {
+          if (!$id('llConsent').checked) { setNotice('error', 'Check the consent box before sharing location.'); return; }
+          const audience = $id('llAudience').value;
+          const durationMinutes = Number($id('llExpiry').value || 30);
+          const payload = { isSharing: true, audience, durationMinutes };
+          if (audience === 'selected') {
+            const ids = selectedAudienceIds();
+            if (!ids.length) { setNotice('error', 'Select at least one person for the selected audience.'); return; }
+            payload.selectedUserIds = ids;
+          }
+          await IIUC.api('/api/v1/location/prefs', { method: 'POST', body: JSON.stringify(payload) });
+          startWatch();
+          $id('llPause').hidden = false;
+          $id('llResume').hidden = true;
+          setStateBadge('ok', 'Sharing: on');
+          await syncLocationStatus();
+          await loadVisible();
+          setNotice('success', 'Sharing started with recorded consent.');
+        } catch (e) { showError(e); }
+      });
+
+      $id('llPause').addEventListener('click', async () => {
+        try {
+          await stopSharingLocal('Sharing paused.');
+          await IIUC.api('/api/v1/location/pause', { method: 'POST' });
+          $id('llPause').hidden = true;
+          $id('llResume').hidden = false;
+          setStateBadge('warn', 'Sharing: paused');
+          await syncLocationStatus();
+          await loadVisible();
+          setNotice('success', 'Sharing paused. Your live point was removed.');
+        } catch (e) { showError(e); }
+      });
+
+      $id('llResume').addEventListener('click', async () => {
+        try {
+          const audience = $id('llAudience').value;
+          const payload = { audience };
+          if (audience === 'selected') {
+            const ids = selectedAudienceIds();
+            if (!ids.length) { setNotice('error', 'Select at least one person for the selected audience.'); return; }
+            payload.selectedUserIds = ids;
+          }
+          await IIUC.api('/api/v1/location/resume', { method: 'POST', body: JSON.stringify(payload) });
+          startWatch();
+          $id('llPause').hidden = false;
+          $id('llResume').hidden = true;
+          setStateBadge('ok', 'Sharing: on');
+          await syncLocationStatus();
+          await loadVisible();
+          setNotice('success', 'Sharing resumed.');
+        } catch (e) { showError(e); }
+      });
+
+      $id('llStop').addEventListener('click', async () => {
+        try {
+          await stopSharingLocal('GPS stopped.');
+          await IIUC.api('/api/v1/location/stop', { method: 'POST' });
+          $id('llConsent').checked = false;
+          $id('llPause').hidden = true;
+          $id('llResume').hidden = true;
+          setStateBadge('warn', 'Sharing: off');
+          await syncLocationStatus();
+          await loadVisible();
+          setNotice('success', 'Sharing stopped.');
+        } catch (e) { showError(e); }
+      });
+
+      toggleSelectedAudience();
+      $id('llPause').hidden = true;
+      $id('llResume').hidden = true;
+      await loadAudienceCandidates();
+      await syncLocationStatus();
+      await loadVisible();
+      setInterval(() => { loadVisible().catch(() => {}); }, 15000);
+    })();
+  </script>
+</body>
+</html>
