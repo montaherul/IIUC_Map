@@ -47,7 +47,7 @@ pub fn router(state: Arc<AppState>) -> Router {
 /// Port of `pageRequireAuth` / `pageRequireAdmin`. Sessions are attached to
 /// request extensions by `crate::auth::load_user_middleware`; until that
 /// middleware is installed, every guarded page redirects to `/login`.
-fn page_guard(req: &Request, require_admin: bool) -> Option<Redirect> {
+fn page_guard(req: &Request, require_admin: bool) -> Option<Response> {
     match req.extensions().get::<CurrentUser>() {
         None => Some(redirect_302("/login?reason=session")),
         Some(user) if require_admin && user.role != "admin" => Some(redirect_302("/map")),
@@ -94,7 +94,7 @@ async fn map3d_page(State(state): State<Arc<AppState>>) -> Response {
 
 async fn admin_page(State(state): State<Arc<AppState>>, req: Request) -> Response {
     if let Some(redirect) = page_guard(&req, true) {
-        return redirect.into_response();
+        return redirect;
     }
     serve(&state, "admin.html").await
 }
@@ -105,7 +105,7 @@ async fn admin_subpage(
     req: Request,
 ) -> Response {
     if let Some(redirect) = page_guard(&req, true) {
-        return redirect.into_response();
+        return redirect;
     }
     if !ADMIN_PAGES.contains(&page.as_str()) {
         return (StatusCode::NOT_FOUND, "Not found").into_response();

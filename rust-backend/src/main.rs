@@ -1,4 +1,4 @@
-﻿mod auth;
+mod auth;
 mod config;
 mod db;
 mod error;
@@ -64,6 +64,9 @@ async fn main() -> anyhow::Result<()> {
         )
         .init();
 
+    let args: Vec<String> = std::env::args().collect();
+    let cmd = args.get(1).map(|s| s.as_str());
+
     let config = Arc::new(Config::load()?);
     info!("Starting {} ({})", config.app_name, config.node_env);
 
@@ -79,6 +82,19 @@ async fn main() -> anyhow::Result<()> {
     });
 
     run_migrations(&state).await?;
+
+    match cmd {
+        Some("migrate") => {
+            info!("Migrations complete");
+            return Ok(());
+        }
+        Some("seed-campus") => {
+            db::seed_campus(&state).await?;
+            info!("Campus seed complete");
+            return Ok(());
+        }
+        _ => {}
+    }
     info!("Database migrations complete");
 
     // Build Socket.IO layer/handle.
@@ -106,13 +122,13 @@ async fn main() -> anyhow::Result<()> {
         .fallback_service(
             ServeDir::new(public_dir).not_found_service(Router::new().fallback(api_404)),
         )
+        .layer(io_layer)
         .layer(from_fn_with_state(state.clone(), rate_limit_dispatch))
         .layer(from_fn_with_state(state.clone(), auth::load_user_middleware))
-        .layer(from_fn(serve_socket_client))
         .layer(from_fn(options_204))
         .layer(from_fn(security_headers))
         .layer(cors)
-        .layer(io_layer);
+        .layer(from_fn(serve_socket_client));
 
     let addr: SocketAddr = format!("{}:{}", config.host, config.port)
         .parse()

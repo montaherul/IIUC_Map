@@ -133,7 +133,7 @@ fn format_iso(datetime: OffsetDateTime) -> String {
 /// Lexicographic comparison works because all stored timestamps use the same
 /// fixed-width `YYYY-MM-DDTHH:MM:SS.mmmZ` format.
 fn session_is_live(expires_at: &str) -> bool {
-    expires_at.as_str() > iso_now().as_str()
+    expires_at > iso_now().as_str()
 }
 
 /// Find the named cookie in a raw `Cookie` header value.

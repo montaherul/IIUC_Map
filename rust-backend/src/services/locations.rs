@@ -84,7 +84,7 @@ fn parse_iso_ms(value: &str) -> Option<i64> {
     }
     let month = time::Month::try_from(month_u8).ok()?;
     let date = time::Date::from_calendar_date(year, month, day).ok()?;
-    let (hour, minute, second, ms) = match time_part {
+    let (hour, minute, second, fraction) = match time_part {
         None => (0u8, 0u8, 0u8, 0u16),
         Some(raw) => {
             let raw = raw.trim();
@@ -111,10 +111,10 @@ fn parse_iso_ms(value: &str) -> Option<i64> {
             if clock_parts.next().is_some() {
                 return None;
             }
-            (hour, minute, second, ms)
+            (hour, minute, second, fraction)
         }
     };
-    let clock = time::Time::from_hms_milli(hour, minute, second, ms).ok()?;
+    let clock = time::Time::from_hms_milli(hour, minute, second, fraction).ok()?;
     let local = time::OffsetDateTime::new_utc(date, clock);
     let utc_nanos = local.unix_timestamp_nanos() - (offset_secs as i128) * 1_000_000_000;
     Some((utc_nanos / 1_000_000) as i64)

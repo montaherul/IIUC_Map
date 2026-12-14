@@ -68,7 +68,9 @@ async fn connect_pool(path: &Path, label: &str) -> Result<SqlitePool> {
         })?;
     }
 
-    let url = format!("sqlite:{}", path.display());
+    let options = sqlx::sqlite::SqliteConnectOptions::new()
+        .filename(path)
+        .create_if_missing(true);
     let pool = SqlitePoolOptions::new()
         .max_connections(1)
         .after_connect(|conn, _meta| {
@@ -81,7 +83,7 @@ async fn connect_pool(path: &Path, label: &str) -> Result<SqlitePool> {
                 Ok(())
             })
         })
-        .connect(&url)
+        .connect_with(options)
         .await
         .with_context(|| format!("failed to connect {label} at {}", path.display()))?;
 
@@ -339,7 +341,8 @@ pub async fn seed_campus(state: &AppState) -> Result<()> {
     let mut prepared = Vec::with_capacity(features.len());
     for (index, feature) in features.iter().enumerate() {
         let props = validate_feature(feature, index)?;
-        let (lon, lat) = label_position(feature)?;
+        let geometry = feature.get("geometry").ok_or_else(|| anyhow!("feature #{index}: missing geometry"))?;
+        let (lon, lat) = label_position(geometry)?;
         if !lon.is_finite() || !lat.is_finite() {
             bail!("feature #{index}: computed non-finite label position");
         }
@@ -739,7 +742,7 @@ fn label_position(geometry: &Value) -> Result<(f64, f64)> {
     let coordinates = geometry
         .get("coordinates")
         .and_then(Value::as_array)
-        .ok_or_else(|| anyhow!("missing geometry coordinates"))?;
+        .ok_or_else(|| anyhow!("missing geometry coordinates for type {}", geometry.get("type").and_then(Value::as_str).unwrap_or("?")))?;
     match geometry.get("type").and_then(Value::as_str).unwrap_or("") {
         "Point" => as_coord(coordinates, "Point"),
         "LineString" => line_midpoint(coordinates),

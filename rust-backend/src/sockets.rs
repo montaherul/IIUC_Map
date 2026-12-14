@@ -233,15 +233,13 @@ fn register_socket_handlers(
 ) {
     // snapshot:request
     {
-        let socket = socket.clone();
-        let state = state.clone();
-        let user = user.clone();
+        let st = state.clone();
+        let u = user.clone();
         socket.on("snapshot:request", move |ack: AckSender| {
-            let socket = socket.clone();
-            let state = state.clone();
-            let user = user.clone();
+            let st = st.clone();
+            let u = u.clone();
             async move {
-                match services::locations::list_visible(&state.db, &user).await {
+                match services::locations::list_visible(&st.db, &u).await {
                     Ok(items) => {
                         let _ = ack.send(&json!({"ok": true, "items": items}));
                     }
@@ -249,23 +247,25 @@ fn register_socket_handlers(
                         let _ = ack.send(&json!({"ok": false, "error": e.message}));
                     }
                 }
-                let _ = socket;
             }
         });
     }
 
     // location:status
     {
-        let state = state.clone();
-        let user = user.clone();
+        let st = state.clone();
+        let u = user.clone();
         socket.on("location:status", move |ack: AckSender| {
-            let state = state.clone();
-            let user = user.clone();
+            let st = st.clone();
+            let u = u.clone();
             async move {
-                let prefs = services::locations::get_prefs(&state.db, user.id).await.ok().flatten();
+                let prefs = services::locations::get_prefs(&st.db, u.id)
+                    .await
+                    .ok()
+                    .flatten();
                 let live = sqlx::query("SELECT * FROM live_locations WHERE user_id = ?")
-                    .bind(user.id)
-                    .fetch_optional(&state.db)
+                    .bind(u.id)
+                    .fetch_optional(&st.db)
                     .await
                     .ok()
                     .flatten();
@@ -274,20 +274,22 @@ fn register_socket_handlers(
                 let (is_sharing, audience, selected_user_ids) = if let Some(p) = prefs.as_ref() {
                     (
                         p.get("is_sharing").and_then(|v| v.as_bool()).unwrap_or(false),
-                        p.get("audience").and_then(|v| v.as_str()).unwrap_or("none").to_string(),
+                        p.get("audience")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("none")
+                            .to_string(),
                         p.get("selectedUserIds").cloned().unwrap_or_else(|| json!([])),
                     )
                 } else {
                     (false, "none".to_string(), json!([]))
                 };
 
-                let live_expires = live.as_ref().and_then(|r| sqlx::Row::try_get::<Option<String>, _>(r, "expires_at").ok().flatten());
+                let live_expires = live
+                    .as_ref()
+                    .and_then(|r| sqlx::Row::try_get::<Option<String>, _>(r, "expires_at").ok().flatten());
                 let live_not_expired = live_expires
                     .as_deref()
-                    .and_then(|s| {
-                        // parse ISO to ms
-                        parse_iso_ms(s)
-                    })
+                    .and_then(parse_iso_ms)
                     .map(|ms| ms > now)
                     .unwrap_or(true);
                 let sharing = is_sharing && live.is_some() && live_not_expired;
@@ -317,15 +319,13 @@ fn register_socket_handlers(
 
     // location:update
     {
-        let state = state.clone();
-        let user = user.clone();
-        let socket = socket.clone();
-        let last_update_ms = last_update_ms.clone();
+        let st = state.clone();
+        let u = user.clone();
+        let throttle = last_update_ms.clone();
         socket.on("location:update", move |Data::<Value>(data), ack: AckSender| {
-            let state = state.clone();
-            let user = user.clone();
-            let io = state.io.get().expect("socket io").clone();
-            let last_update_ms = last_update_ms.clone();
+            let st = st.clone();
+            let u = u.clone();
+            let throttle = throttle.clone();
             async move {
                 let lat = match validation::validate_latitude(data.get("latitude").unwrap_or(&Value::Null), true) {
                     Ok(Some(v)) => v,
@@ -358,29 +358,31 @@ fn register_socket_handlers(
                 };
 
                 let now = now_ms();
-                let last = last_update_ms.lock().ok().map(|v| *v).unwrap_or(0);
+                let last = throttle.lock().ok().map(|v| *v).unwrap_or(0);
                 if now.saturating_sub(last) < UPDATE_THROTTLE_MS {
                     let _ = ack.send(&json!({"ok": true, "throttled": true}));
                     return;
                 }
 
-                match services::locations::upsert_live(&state.db, user.id, lat, lng, accuracy).await {
+                match services::locations::upsert_live(&st.db, u.id, lat, lng, accuracy).await {
                     Ok(loc) => {
-                        if let Ok(mut guard) = last_update_ms.lock() {
+                        if let Ok(mut guard) = throttle.lock() {
                             *guard = now;
                         }
-                        let prefs = services::locations::get_prefs(&state.db, user.id)
+                        let prefs = services::locations::get_prefs(&st.db, u.id)
                             .await
                             .ok()
                             .flatten()
                             .unwrap_or(Value::Null);
-                        emit_location_update_direct(&io, &user, &loc, &prefs).await;
+                        let io = st.io.get().expect("socket io").clone();
+                        emit_location_update_direct(&io, &u, &loc, &prefs).await;
                         let _ = ack.send(&json!({"ok": true}));
                     }
                     Err(e) => {
                         if e.code == "EXPIRED" || e.code == "NOT_SHARING" || e.code == "PAUSED" {
                             let reason = e.code.to_lowercase();
-                            emit_location_removed(&io, user.id, &reason);
+                            let io = st.io.get().expect("socket io").clone();
+                            emit_location_removed(&io, u.id, &reason);
                         }
                         let _ = ack.send(&json!({"ok": false, "error": e.message, "code": e.code}));
                     }
@@ -391,17 +393,16 @@ fn register_socket_handlers(
 
     // location:pause
     {
-        let state = state.clone();
-        let user = user.clone();
-        let socket = socket.clone();
+        let st = state.clone();
+        let u = user.clone();
         socket.on("location:pause", move |ack: AckSender| {
-            let state = state.clone();
-            let user = user.clone();
-            let io = state.io.get().expect("socket io").clone();
+            let st = st.clone();
+            let u = u.clone();
             async move {
-                match services::locations::pause(&state.db, user.id).await {
+                match services::locations::pause(&st.db, u.id).await {
                     Ok(prefs) => {
-                        emit_location_removed(&io, user.id, "paused");
+                        let io = st.io.get().expect("socket io").clone();
+                        emit_location_removed(&io, u.id, "paused");
                         let _ = ack.send(&json!({"ok": true, "prefs": prefs}));
                     }
                     Err(e) => {
@@ -414,14 +415,14 @@ fn register_socket_handlers(
 
     // location:resume
     {
-        let state = state.clone();
-        let user = user.clone();
+        let st = state.clone();
+        let u = user.clone();
         socket.on("location:resume", move |Data::<Value>(data), ack: AckSender| {
-            let state = state.clone();
-            let user = user.clone();
+            let st = st.clone();
+            let u = u.clone();
             async move {
                 let payload = if data.is_null() { json!({}) } else { data };
-                match services::locations::resume(&state.db, user.id, &payload).await {
+                match services::locations::resume(&st.db, u.id, &payload).await {
                     Ok(prefs) => {
                         let _ = ack.send(&json!({"ok": true, "prefs": prefs}));
                     }
@@ -435,22 +436,21 @@ fn register_socket_handlers(
 
     // location:stop
     {
-        let state = state.clone();
-        let user = user.clone();
-        let last_update_ms = last_update_ms.clone();
-        let socket = socket.clone();
+        let st = state.clone();
+        let u = user.clone();
+        let throttle = last_update_ms.clone();
         socket.on("location:stop", move |ack: AckSender| {
-            let state = state.clone();
-            let user = user.clone();
-            let io = state.io.get().expect("socket io").clone();
-            let last_update_ms = last_update_ms.clone();
+            let st = st.clone();
+            let u = u.clone();
+            let throttle = throttle.clone();
             async move {
-                match services::locations::stop(&state.db, user.id).await {
+                match services::locations::stop(&st.db, u.id).await {
                     Ok(_) => {
-                        if let Ok(mut guard) = last_update_ms.lock() {
+                        if let Ok(mut guard) = throttle.lock() {
                             *guard = 0;
                         }
-                        emit_location_removed(&io, user.id, "stopped");
+                        let io = st.io.get().expect("socket io").clone();
+                        emit_location_removed(&io, u.id, "stopped");
                         let _ = ack.send(&json!({"ok": true}));
                     }
                     Err(e) => {
@@ -463,11 +463,11 @@ fn register_socket_handlers(
 
     // marker:join
     {
-        let state = state.clone();
-        let socket = socket.clone();
+        let st = state.clone();
+        let sock = socket.clone();
         socket.on("marker:join", move |Data::<Value>(data), ack: AckSender| {
-            let state = state.clone();
-            let socket = socket.clone();
+            let st = st.clone();
+            let sock = sock.clone();
             async move {
                 let marker_id_val = data.get("markerId").cloned().unwrap_or(Value::Null);
                 let id = match validation::validate_id(&marker_id_val, "markerId") {
@@ -481,7 +481,7 @@ fn register_socket_handlers(
                     "SELECT id FROM markers WHERE id = ? AND is_active = 1",
                 )
                 .bind(id)
-                .fetch_optional(&state.db)
+                .fetch_optional(&st.db)
                 .await
                 .ok()
                 .flatten();
@@ -489,7 +489,7 @@ fn register_socket_handlers(
                     let _ = ack.send(&json!({"ok": false, "error": "Marker not found"}));
                     return;
                 }
-                let _ = socket.join(marker_room(id));
+                let _ = sock.join(marker_room(id));
                 let _ = ack.send(&json!({"ok": true}));
             }
         });
@@ -497,9 +497,9 @@ fn register_socket_handlers(
 
     // marker:leave
     {
-        let socket = socket.clone();
+        let sock = socket.clone();
         socket.on("marker:leave", move |Data::<Value>(data), ack: AckSender| {
-            let socket = socket.clone();
+            let sock = sock.clone();
             async move {
                 let marker_id_val = data.get("markerId").cloned().unwrap_or(Value::Null);
                 let id = match validation::validate_id(&marker_id_val, "markerId") {
@@ -509,7 +509,7 @@ fn register_socket_handlers(
                         return;
                     }
                 };
-                let _ = socket.leave(marker_room(id));
+                let _ = sock.leave(marker_room(id));
                 let _ = ack.send(&json!({"ok": true}));
             }
         });
@@ -562,7 +562,7 @@ fn parse_iso_ms(value: &str) -> Option<i64> {
     }
     let month = time::Month::try_from(month_u8).ok()?;
     let date = time::Date::from_calendar_date(year, month, day).ok()?;
-    let (hour, minute, second, ms) = match time_part {
+    let (hour, minute, second, fraction) = match time_part {
         None => (0u8, 0u8, 0u8, 0u16),
         Some(raw) => {
             let raw = raw.trim();
@@ -589,10 +589,10 @@ fn parse_iso_ms(value: &str) -> Option<i64> {
             if clock_parts.next().is_some() {
                 return None;
             }
-            (hour, minute, second, ms)
+            (hour, minute, second, fraction)
         }
     };
-    let clock = time::Time::from_hms_milli(hour, minute, second, ms).ok()?;
+    let clock = time::Time::from_hms_milli(hour, minute, second, fraction).ok()?;
     let local = time::OffsetDateTime::new_utc(date, clock);
     let utc_nanos = local.unix_timestamp_nanos() - (offset_secs as i128) * 1_000_000_000;
     Some((utc_nanos / 1_000_000) as i64)
