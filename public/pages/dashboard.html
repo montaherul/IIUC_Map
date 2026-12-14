@@ -1,9 +1,234 @@
-<!doctype html><html><head><meta name="iiuc-api-base" content="" /><meta charset=utf-8><title>Dashboard</title><link rel=stylesheet href=/css/app.css>
-  <link rel="stylesheet" href="css/atlas.css" /></head><body>
-<header><h1>Dashboard</h1><nav class=row><a href=/>Home</a><a href=/map>Map</a><a href=/live-location>Live Location</a><a href=/profile>Profile</a><a href=/settings>Settings</a><button id=logout>Logout</button></nav></header>
-<main><div class=card><p id=msg class=status>Welcome.</p></div></main>
-<script src=/js/config.js></script><script src=/js/app.js></script><script>
-async function init(){try{const me=await api('/api/v1/auth/me'); document.querySelector('#msg').textContent='Welcome '+me.data.user.display_name;}catch(e){location.href=(window.IIUC&&IIUC.appUrl?IIUC.appUrl('/login'):'/login');}}
-init();
-document.getElementById('logout').onclick=async()=>{await api('/api/v1/auth/logout',{method:'POST'});location.href=(window.IIUC&&IIUC.appUrl?IIUC.appUrl('/login'):'/login');};
-</script></body></html>
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="iiuc-api-base" content="" />
+  <title>User Dashboard</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="css/atlas.css" />
+  <style>
+    body { margin:0; }
+    .dash { display:grid; grid-template-columns: 260px 1fr; min-height:100vh; }
+    .side { background:#0f172a; color:#e5e7eb; padding:20px 16px; display:flex; flex-direction:column; gap:14px; }
+    .side .brand { display:flex; gap:10px; align-items:center; }
+    .side .logo { width:40px; height:40px; border-radius:10px; background:#1d4ed8; display:grid; place-items:center; font-weight:700; }
+    .side .muted { color:#94a3b8; }
+    .side nav { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
+    .side nav a, .side nav button { color:#e5e7eb; text-decoration:none; padding:10px 12px; border-radius:10px; border:1px solid transparent; background:transparent; text-align:left; cursor:pointer; font:inherit; }
+    .side nav a:hover, .side nav button:hover, .side nav a.active { background:#1e293b; border-color:#334155; }
+    .side .spacer { flex:1; }
+    .main { padding:20px; background:#f8fafc; min-width:0; }
+    .topbar { display:flex; justify-content:space-between; gap:16px; align-items:flex-start; margin-bottom:16px; flex-wrap:wrap; }
+    .cards { display:grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap:14px; margin-bottom:16px; }
+    .panel { background:#fff; border:1px solid #e5e7eb; border-radius:16px; padding:16px; box-shadow:0 1px 2px rgba(0,0,0,.04); }
+    .map-wrap { background:#fff; border:1px solid #e5e7eb; border-radius:16px; padding:12px; box-shadow:0 1px 2px rgba(0,0,0,.04); }
+    #map { height: 62vh; min-height:420px; border-radius:12px; }
+    .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+    .pill { display:inline-block; padding:4px 10px; border-radius:999px; background:#e2e8f0; font-size:12px; }
+    .ok { background:#dcfce7; color:#166534; } .warn { background:#fef3c7; color:#92400e; } .err { background:#fee2e2; color:#991b1b; }
+    .controls { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+    .controls select, .controls button { padding:9px 12px; border-radius:10px; border:1px solid #cbd5e1; background:#fff; }
+    .controls button.primary { background:#1d4ed8; color:#fff; border-color:#1d4ed8; cursor:pointer; }
+    .controls button { cursor:pointer; }
+    .muted { color:#64748b; }
+    @media (max-width: 960px) { .dash { grid-template-columns: 1fr; } .side { min-height:auto; } .cards { grid-template-columns: 1fr; } #map { height: 50vh; } }
+  </style>
+</head>
+<body>
+<div class="dash">
+  <aside class="side">
+    <div class="brand">
+      <div class="logo">II</div>
+      <div>
+        <div style="font-weight:700">IIUC Campus</div>
+        <div class="muted" style="font-size:12px">User dashboard</div>
+      </div>
+    </div>
+    <div id="sideUser" class="muted" style="font-size:14px">Loading...</div>
+    <nav id="sideNav">
+      <a href="/dashboard" class="active">Dashboard</a>
+      <a href="/map">Full Map</a>
+      <a href="/map3d">3D Map</a>
+      <a href="/live-location">Live Location</a>
+      <a href="/profile">Profile</a>
+      <a href="/settings">Settings</a>
+    </nav>
+    <div class="spacer"></div>
+    <nav>
+      <button id="logoutBtn" type="button">Logout</button>
+    </nav>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <p class="eyebrow" style="margin:0 0 6px 0;color:#64748b;font-size:12px;letter-spacing:.04em;text-transform:uppercase">Student / Teacher</p>
+        <h2 id="welcome" style="margin:0">Welcome</h2>
+        <p id="statusLine" class="muted" style="margin:6px 0 0 0">Loading your dashboard...</p>
+      </div>
+      <div class="row">
+        <span id="shareBadge" class="pill warn">Sharing: off</span>
+        <span id="netBadge" class="pill">Online</span>
+      </div>
+    </div>
+
+    <div class="cards">
+      <div class="panel">
+        <div class="muted" style="font-size:12px">Your role</div>
+        <div id="roleCard" style="font-size:20px;font-weight:700;margin-top:6px">-</div>
+        <div class="muted" style="font-size:13px;margin-top:6px">Admin controls are hidden for user accounts.</div>
+      </div>
+      <div class="panel">
+        <div class="muted" style="font-size:12px">Campus points</div>
+        <div id="poiCard" style="font-size:20px;font-weight:700;margin-top:6px">-</div>
+        <div class="muted" style="font-size:13px;margin-top:6px">Loaded from campus GeoJSON.</div>
+      </div>
+      <div class="panel">
+        <div class="muted" style="font-size:12px">Visible live users</div>
+        <div id="liveCard" style="font-size:20px;font-weight:700;margin-top:6px">-</div>
+        <div class="muted" style="font-size:13px;margin-top:6px">Only locations you are allowed to see.</div>
+      </div>
+    </div>
+
+    <div class="map-wrap">
+      <div class="row" style="justify-content:space-between;margin-bottom:10px">
+        <div>
+          <h3 style="margin:0">Campus map</h3>
+          <div class="muted" style="font-size:13px">Interactive map. Your live location is shared only when you turn it on.</div>
+        </div>
+        <div class="controls">
+          <select id="audience">
+            <option value="all_authenticated">All authenticated</option>
+            <option value="campus">Campus</option>
+            <option value="students">Students</option>
+            <option value="teachers">Teachers</option>
+          </select>
+          <button id="shareBtn" class="primary" type="button">Start sharing</button>
+          <button id="pauseBtn" type="button">Pause</button>
+          <button id="stopBtn" type="button">Stop</button>
+        </div>
+      </div>
+      <div id="map"></div>
+      <div id="notice" class="muted" style="margin-top:10px;font-size:13px"></div>
+    </div>
+  </main>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="/js/config.js"></script>
+<script src="/js/app.js"></script>
+<script>
+(async function () {
+  const notice = (msg, bad) => {
+    const el = document.getElementById('notice');
+    el.textContent = msg || '';
+    el.style.color = bad ? '#b91c1c' : '#64748b';
+  };
+  const setShareBadge = (on, text) => {
+    const el = document.getElementById('shareBadge');
+    el.className = 'pill ' + (on ? 'ok' : 'warn');
+    el.textContent = text || (on ? 'Sharing: on' : 'Sharing: off');
+  };
+  document.getElementById('netBadge').textContent = navigator.onLine ? 'Online' : 'Offline';
+  window.addEventListener('online', () => document.getElementById('netBadge').textContent = 'Online');
+  window.addEventListener('offline', () => document.getElementById('netBadge').textContent = 'Offline');
+
+  let me;
+  try {
+    // IIUC.loadSession() resolves to the user object (or null), not the raw envelope.
+    me = await IIUC.loadSession();
+    if (!me) { location.href = IIUC.appUrl('/login'); return; }
+    if (me.role === 'admin') { location.href = IIUC.appUrl('/admin/dashboard'); return; }
+  } catch (e) {
+    location.href = '/login'; return;
+  }
+
+  document.getElementById('sideUser').textContent = `${me.display_name} (${me.role})`;
+  document.getElementById('welcome').textContent = `Welcome, ${me.display_name}`;
+  document.getElementById('roleCard').textContent = me.role;
+  document.getElementById('statusLine').textContent = 'You can explore campus and share your live location when you choose.';
+
+  const map = L.map('map');
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(map);
+  map.setView([22.4966, 91.7214], 16);
+
+  const campusLayer = L.geoJSON(null, {
+    style: (f) => ({ color: '#2563eb', weight: f.geometry.type === 'Polygon' ? 1.5 : 3, fillOpacity: 0.08 })
+  }).addTo(map);
+  const liveLayer = L.layerGroup().addTo(map);
+  let myMarker = null;
+
+  async function loadCampus() {
+    const res = await fetch(IIUC.apiUrl('/api/v1/map/geojson'));
+    const body = await res.json();
+    const gj = body.data.geojson;
+    campusLayer.addData(gj);
+    try { map.fitBounds(campusLayer.getBounds(), { padding: [20,20] }); } catch {}
+    document.getElementById('poiCard').textContent = (gj.features || []).length;
+  }
+
+  async function loadLive() {
+    try {
+      const body = await IIUC.api('/api/v1/location/visible');
+      const items = (body.data && body.data.items) || [];
+      liveLayer.clearLayers();
+      items.forEach((p) => {
+        L.circleMarker([p.latitude, p.longitude], { radius: 7, color: '#16a34a' })
+          .bindPopup(`<b>${IIUC.esc ? IIUC.esc(p.displayName) : p.displayName}</b><br>${p.role}`)
+          .addTo(liveLayer);
+      });
+      document.getElementById('liveCard').textContent = items.length;
+    } catch (e) {
+      document.getElementById('liveCard').textContent = '-';
+    }
+  }
+
+  async function postLocation(pos) {
+    const audience = document.getElementById('audience').value;
+    await IIUC.api('/api/v1/location/prefs', { method:'POST', body: JSON.stringify({ isSharing: true, audience, durationMinutes: 30 }) });
+    await IIUC.api('/api/v1/location/update', { method:'POST', body: JSON.stringify({
+      latitude: pos.coords.latitude, longitude: pos.coords.longitude, accuracy: pos.coords.accuracy
+    })});
+    if (!myMarker) myMarker = L.marker([pos.coords.latitude, pos.coords.longitude]).addTo(map).bindPopup('You');
+    else myMarker.setLatLng([pos.coords.latitude, pos.coords.longitude]);
+  }
+
+  let watchId = null;
+  document.getElementById('shareBtn').onclick = async () => {
+    if (!navigator.geolocation) return notice('Geolocation is not supported by this browser.', true);
+    notice('Requesting location permission...');
+    if (watchId != null) navigator.geolocation.clearWatch(watchId);
+    watchId = navigator.geolocation.watchPosition(async (pos) => {
+      try {
+        await postLocation(pos);
+        setShareBadge(true, 'Sharing: on');
+        notice('Live location is being shared.');
+        loadLive();
+      } catch (e) { notice(e.message || 'Failed to share location.', true); }
+    }, (err) => notice(err.message || 'Location permission denied.', true), { enableHighAccuracy: true, maximumAge: 5000 });
+  };
+  document.getElementById('pauseBtn').onclick = async () => {
+    try { await IIUC.api('/api/v1/location/pause', { method:'POST' }); if (watchId != null) navigator.geolocation.clearWatch(watchId); watchId=null; setShareBadge(false,'Sharing: paused'); notice('Sharing paused.'); loadLive(); }
+    catch(e){ notice(e.message || 'Pause failed.', true); }
+  };
+  document.getElementById('stopBtn').onclick = async () => {
+    try { await IIUC.api('/api/v1/location/stop', { method:'POST' }); if (watchId != null) navigator.geolocation.clearWatch(watchId); watchId=null; setShareBadge(false,'Sharing: off'); notice('Sharing stopped.'); loadLive(); }
+    catch(e){ notice(e.message || 'Stop failed.', true); }
+  };
+  document.getElementById('logoutBtn').onclick = async () => {
+    try { await IIUC.api('/api/v1/auth/logout', { method:'POST' }); } catch {}
+    location.href = IIUC.appUrl('/login');
+  };
+
+  try { await loadCampus(); } catch (e) { notice('Campus map failed to load: ' + (e.message||e), true); }
+  await loadLive();
+  setInterval(loadLive, 10000);
+})();
+</script>
+</body>
+</html>

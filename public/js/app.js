@@ -106,7 +106,7 @@
 
   function roleHome(user) {
     if (!user) return '/login';
-    if (user.role === 'admin') return '/admin';
+    if (user.role === 'admin') return '/admin/dashboard';
     return '/dashboard';
   }
 
@@ -129,7 +129,7 @@
       { href: '/profile', label: 'Profile' },
       { href: '/settings', label: 'Settings' },
     ];
-    if (user.role === 'admin') items.splice(1, 0, { href: '/admin', label: 'Admin' });
+    if (user.role === 'admin') items.splice(1, 0, { href: '/admin/dashboard', label: 'Admin' });
     return items;
   }
 

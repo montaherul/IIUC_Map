@@ -38,7 +38,7 @@
 <body>
   <header>
     <h1>IIUC Live Campus Map</h1>
-    <nav class="row"><a href="/">Home</a><a href="/admin">Admin</a><a href="/login">Login</a><button id="logout">Logout</button></nav>
+    <nav class="row"><a href="/">Home</a><a href="/admin/dashboard" id="adminNavLink" hidden>Admin</a><a href="/login">Login</a><button id="logout">Logout</button></nav>
     <span id="session" class="status"></span>
   </header>
   <main>
@@ -1038,6 +1038,8 @@
       try {
         me = await api('/api/v1/auth/me');
         $('#session').textContent = `${me.data.user.display_name} (${me.data.user.role})`;
+        // Admin link is hidden for guests and normal users; only admins see it.
+        if (me.data.user.role === 'admin') { const adminLink = $('#adminNavLink'); if (adminLink) adminLink.hidden = false; }
         await loadAudienceCandidates();
         await syncLocationStatus();
         await loadCategories();

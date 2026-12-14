@@ -35,11 +35,10 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/map", get(map_page))
         .route("/map3d", get(map3d_page))
         .route("/explore", get(map3d_page))
-        .route("/dashboard", get(map_page))
+        .route("/dashboard", get(dashboard_page))
         .route("/live-location", get(map_page))
         .route("/profile", get(map_page))
         .route("/settings", get(map_page))
-        .route("/admin", get(admin_page))
         .route("/admin/{page}", get(admin_subpage))
         .with_state(state)
 }
@@ -88,15 +87,12 @@ async fn map_page(State(state): State<Arc<AppState>>) -> Response {
     serve(&state, "map.html").await
 }
 
-async fn map3d_page(State(state): State<Arc<AppState>>) -> Response {
-    serve(&state, "map3d.html").await
+async fn dashboard_page(State(state): State<Arc<AppState>>) -> Response {
+    serve(&state, "dashboard.html").await
 }
 
-async fn admin_page(State(state): State<Arc<AppState>>, req: Request) -> Response {
-    if let Some(redirect) = page_guard(&req, true) {
-        return redirect;
-    }
-    serve(&state, "admin.html").await
+async fn map3d_page(State(state): State<Arc<AppState>>) -> Response {
+    serve(&state, "map3d.html").await
 }
 
 async fn admin_subpage(
