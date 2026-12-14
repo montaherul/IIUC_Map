@@ -4,34 +4,111 @@
   <meta charset="utf-8" />
   <meta name="iiuc-api-base" content="" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>Profile - IIUC Live Campus Map</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/app.css" />
-  <link rel="stylesheet" href="/css/atlas.css" />
+  <link rel="stylesheet" href="css/app.css" />
+  <link rel="stylesheet" href="css/atlas.css" />
 </head>
 <body>
   <div class="app-shell">
     <header class="app-header">
       <div class="brand"><h1 id="app-name">IIUC Live Campus Map</h1></div>
       <nav id="app-nav" class="app-nav" aria-label="Primary"></nav>
-      <div class="header-meta"><span id="badge-online" class="badge">Online</span><span id="badge-session" class="badge">Session</span></div>
+      <div class="header-meta"><span id="badge-online" class="badge">Online</span><span id="badge-session" class="badge">Session</span><span id="badge-socket" class="badge">Socket: idle</span></div>
     </header>
-    <main class="app-main">
-      <section class="card">
-        <h2>Profile</h2>
-        <p class="muted">This section is part of the campus map page. Redirecting&hellip;</p>
-        <p><a href="/map">Continue to the map</a></p>
-      </section>
-    </main>
+    <div class="app-body">
+      <aside class="app-sidebar" data-shell-sidebar>
+        <nav id="side-nav" class="side-nav" aria-label="Primary"></nav>
+        <div style="flex:1"></div>
+        <button id="logoutBtn" class="button secondary" type="button">Logout</button>
+      </aside>
+      <main class="app-main">
+        <section class="card">
+          <p class="eyebrow">Your account</p>
+          <h2>Profile</h2>
+          <p class="muted">Your IIUC Live Campus Map account details, as returned by your signed-in session.</p>
+          <div id="pfNotice" aria-live="polite"></div>
+          <div class="stack">
+            <div class="row"><span class="label">Display name</span><span id="pfName">Loading…</span></div>
+            <div class="row"><span class="label">Email</span><span id="pfEmail">Loading…</span></div>
+            <div class="row"><span class="label">Role</span><span id="pfRole"><span class="badge">Loading…</span></span></div>
+            <div class="row" id="pfApprovalRow" hidden><span class="label">Approval status</span><span id="pfApproval"></span></div>
+            <div class="row" id="pfActiveRow" hidden><span class="label">Account state</span><span id="pfActive"></span></div>
+            <div class="row" id="pfMemberSinceRow" hidden><span class="label">Member since</span><span id="pfMemberSince"></span></div>
+          </div>
+          <p class="muted">Account details are managed by an administrator.</p>
+        </section>
+        <section class="card" aria-labelledby="pfLinksTitle">
+          <h3 id="pfLinksTitle">Quick links</h3>
+          <div class="grid">
+            <div><a id="pfDashboardLink" class="button primary" href="/dashboard">Dashboard</a></div>
+            <div><a id="pfMapLink" class="button secondary" href="/map">Map</a></div>
+            <div><a id="pfLiveLink" class="button secondary" href="/live-location">Live Location</a></div>
+            <div><a id="pfSettingsLink" class="button secondary" href="/settings">Settings</a></div>
+          </div>
+        </section>
+      </main>
+    </div>
     <footer class="app-footer"><span>&copy; <span data-app-name>IIUC Live Campus Map</span></span><span>Base map data &copy; OpenStreetMap contributors.</span></footer>
   </div>
-  <script src="/js/config.js"></script><script src="/js/app.js"></script>
+  <script src="js/config.js"></script><script src="js/app.js"></script>
   <script>
     (async () => {
-      try { await IIUC.renderShell(); } catch (_) {}
-      location.replace(IIUC.appUrl('/map'));
+      const noticeEl = document.getElementById('pfNotice');
+      const setNotice = (type, message) => { if (window.IIUC?.setNotice) IIUC.setNotice(noticeEl, type, message); else { noticeEl.innerHTML = message ? `<div class="notice ${type}">${IIUC.esc(message)}</div>` : ''; } };
+      document.getElementById('logoutBtn')?.addEventListener('click', async () => {
+        try { await IIUC.api('/api/v1/auth/logout', { method: 'POST' }); } catch (_) {}
+        location.href = IIUC.appUrl('/login');
+      });
+      let shell;
+      try {
+        shell = await IIUC.renderShell({ requireAuth: true });
+      } catch (e) {
+        setNotice('error', 'Could not load your session. Please sign in again.');
+        document.getElementById('pfName').textContent = 'Unavailable';
+        document.getElementById('pfEmail').textContent = 'Unavailable';
+        document.getElementById('pfRole').textContent = 'Unavailable';
+        return;
+      }
+      if (shell?.redirected) return;
+      const me = shell.user;
+      // Admins keep their own profile here too; only /dashboard redirects admins away.
+      if (!me) {
+        setNotice('error', 'Your session could not be loaded. Please sign in again.');
+        document.getElementById('pfName').textContent = 'Unavailable';
+        document.getElementById('pfEmail').textContent = 'Unavailable';
+        document.getElementById('pfRole').textContent = 'Unavailable';
+        return;
+      }
+      setNotice('info', '');
+      document.getElementById('pfName').textContent = me.display_name || '—';
+      document.getElementById('pfEmail').textContent = me.email || '—';
+      document.getElementById('pfRole').textContent = me.role || '—';
+      // approval_status / is_active are part of the /auth/me safe user; guard anyway.
+      if (me.approval_status != null && me.approval_status !== '') {
+        document.getElementById('pfApprovalRow').hidden = false;
+        const approved = me.approval_status === 'approved';
+        document.getElementById('pfApproval').innerHTML = `<span class="badge ${approved ? 'ok' : 'warn'}">${IIUC.esc(me.approval_status)}</span>`;
+      }
+      if (me.is_active != null) {
+        document.getElementById('pfActiveRow').hidden = false;
+        document.getElementById('pfActive').innerHTML = me.is_active
+          ? '<span class="badge ok">Active</span>'
+          : '<span class="badge err">Disabled</span>';
+      }
+      // Member-since is only shown if the session payload ever includes it.
+      const memberSince = me.created_at || me.createdAt || null;
+      if (memberSince) {
+        document.getElementById('pfMemberSinceRow').hidden = false;
+        document.getElementById('pfMemberSince').textContent = String(memberSince);
+      }
+      document.getElementById('pfDashboardLink').href = IIUC.appUrl(IIUC.roleHome(me));
+      document.getElementById('pfMapLink').href = IIUC.appUrl('/map');
+      document.getElementById('pfLiveLink').href = IIUC.appUrl('/live-location');
+      document.getElementById('pfSettingsLink').href = IIUC.appUrl('/settings');
     })();
   </script>
 </body>

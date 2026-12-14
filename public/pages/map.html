@@ -14,101 +14,122 @@
   <link rel="stylesheet" href="css/atlas.css" />
 </head>
 <body>
-  <header>
-    <h1>IIUC Live Campus Map</h1>
-    <nav class="row"><a href="/">Home</a><a href="/admin/dashboard" id="adminNavLink" hidden>Admin</a><a href="/login">Login</a><button id="logout">Logout</button></nav>
-    <span id="session" class="status"></span>
-  </header>
-  <main>
-    <div class="grid">
-      <div class="card" style="grid-column:1/-1">
-        <div class="row">
-          <input id="q" placeholder="Search campus/markers" />
-          <select id="campusCategory"><option value="">All campus categories</option></select>
-          <select id="markerCategory"><option value="">All marker categories</option></select>
-          <label><input type="checkbox" id="verifiedOnly" /> Verified only</label>
-          <button id="refresh" class="primary">Apply filters</button> <button id="myLoc">My location</button>
-          <button id="clearFilters">Clear</button>
+  <div class="map-page-shell">
+    <header class="app-header"><div class="brand"><h1 id="app-name">IIUC Live Campus Map</h1></div><nav id="app-nav" class="app-nav" aria-label="Primary"></nav><span id="session" class="status"></span></header>
+    <div class="app-body">
+      <aside class="app-sidebar map-shell-sidebar" data-shell-sidebar aria-label="Navigation"><nav id="side-nav" class="side-nav" aria-label="Primary"></nav><div class="spacer"></div><button id="logout" class="button secondary" type="button">Logout</button></aside>
+      <section class="map-panel" id="mapPanel" aria-label="Campus panel">
+        <div class="map-panel-head">
+          <h2>Campus panel</h2>
+          <button id="panelSheetBtn" class="button secondary" type="button" aria-expanded="false" aria-controls="mapPanel">Expand panel</button>
         </div>
-        <div class="map-controls">
-          <div class="layer-toggles" aria-label="Campus layer toggles">
-            <strong style="font-size:13px">Layers:</strong>
-            <label><input type="checkbox" id="layerBuildings" checked /> Buildings <span class="layer-count" id="countBuildings">(0)</span></label>
-            <label><input type="checkbox" id="layerRoads" checked /> Roads <span class="layer-count" id="countRoads">(0)</span></label>
-            <label><input type="checkbox" id="layerPois" checked /> POIs <span class="layer-count" id="countPois">(0)</span></label>
-            <label><input type="checkbox" id="layerMarkers" checked /> Markers</label>
-            <label><input type="checkbox" id="layerLive" checked /> Live users</label>
+        <div class="map-panel-scroll">
+          <div class="panel-section">
+            <div class="panel-fields">
+              <label>Search <input id="q" placeholder="Search campus/markers" /></label>
+              <label>Campus category <select id="campusCategory" aria-label="Campus category"><option value="">All campus categories</option></select></label>
+              <label>Marker category <select id="markerCategory" aria-label="Marker category"><option value="">All marker categories</option></select></label>
+              <label class="check-label"><input type="checkbox" id="verifiedOnly" /> Verified only</label>
+            </div>
+            <div class="panel-actions">
+              <button id="refresh" class="primary" type="button">Apply filters</button>
+              <button id="myLoc" class="secondary" type="button">My location</button>
+              <button id="clearFilters" class="secondary" type="button">Clear</button>
+            </div>
           </div>
-          <div class="map-legend" aria-label="Map legend">
-            <strong>Legend:</strong>
-            <span class="legend-item"><span class="legend-swatch" style="background:#2563eb"></span>Building</span>
-            <span class="legend-item"><span class="legend-swatch" style="background:#16a34a"></span>POI</span>
-            <span class="legend-item"><span class="legend-line"></span>Road/path</span>
-            <span class="legend-item"><span class="legend-line" style="border-top-color:#22d3ee;border-top-style:dashed"></span>Campus boundary</span>
-            <span class="legend-item"><span class="legend-swatch" style="background:#2563eb;border-radius:50%"></span>Marker</span>
-            <span class="legend-item"><span class="legend-swatch" style="background:#16a34a;border-radius:50%"></span>Live user</span>
-            <span class="legend-item campus-summary" id="campusSummary">0 campus features</span>
+          <div class="panel-section">
+            <div class="layer-toggles" aria-label="Campus layer toggles">
+              <strong>Layers:</strong>
+              <label><input type="checkbox" id="layerBuildings" checked /> Buildings <span class="layer-count" id="countBuildings">(0)</span></label>
+              <label><input type="checkbox" id="layerRoads" checked /> Roads <span class="layer-count" id="countRoads">(0)</span></label>
+              <label><input type="checkbox" id="layerPois" checked /> POIs <span class="layer-count" id="countPois">(0)</span></label>
+              <label><input type="checkbox" id="layerMarkers" checked /> Markers</label>
+              <label><input type="checkbox" id="layerLive" checked /> Live users</label>
+            </div>
+            <details class="map-legend" aria-label="Map legend">
+              <summary>Legend <span class="legend-item campus-summary" id="campusSummary">0 campus features</span></summary>
+              <div class="legend-items">
+                <span class="legend-item"><span class="legend-swatch swatch-building"></span>Building</span>
+                <span class="legend-item"><span class="legend-swatch swatch-poi"></span>POI</span>
+                <span class="legend-item"><span class="legend-line"></span>Road/path</span>
+                <span class="legend-item"><span class="legend-line legend-line--boundary"></span>Campus boundary</span>
+                <span class="legend-item"><span class="legend-swatch swatch-marker"></span>Marker</span>
+                <span class="legend-item"><span class="legend-swatch swatch-live"></span>Live user</span>
+              </div>
+            </details>
           </div>
-          <div class="tile-control" aria-label="Base map settings">
-            <label for="tileProvider">Base map</label>
-            <select id="tileProvider" aria-label="Base map provider"></select>
-            <button id="retryTiles" type="button" class="secondary" hidden>Retry tiles</button>
-            <a id="tilePolicy" class="tile-policy" target="_blank" rel="noopener" hidden>Usage policy</a>
-            <span id="tileStatus" class="tile-status" role="status" aria-live="polite"></span>
+          <div class="panel-section">
+            <h3>Campus locations</h3><div id="campusCount" class="status"></div><div id="campusList" class="list"></div>
           </div>
-          <button id="fitCampus" type="button" class="secondary" title="Fit the map to seeded IIUC campus data">Fit campus</button>
+          <div class="panel-section">
+            <h3>Markers</h3><div id="markerCount" class="status"></div><div id="markerList" class="list"></div>
+            <form id="markerForm" class="marker-form">
+              <label>Marker title <input name="title" placeholder="Marker title" required /></label>
+              <label>Description <input name="description" placeholder="Description" /></label>
+              <label>Category <select name="categoryId" id="markerFormCategory" aria-label="Marker category"><option value="">No category</option></select></label>
+              <label>Latitude (click map) <input name="latitude" placeholder="Lat (click map)" required /></label>
+              <label>Longitude (click map) <input name="longitude" placeholder="Lng (click map)" required /></label>
+              <button class="primary" type="submit">Add marker</button>
+            </form>
+          </div>
+          <div class="panel-section">
+            <h3>Live users</h3><div id="liveList" class="list"></div>
+          </div>
         </div>
-        <div class="card" style="margin-top:8px;padding:10px">
-          <div class="row">
-            <label class="row" style="gap:6px"><input id="locConsent" type="checkbox" /> I consent to share my current GPS location</label>
-            <label>Audience
-              <select id="locAudience">
-                <option value="all_authenticated">All authenticated users</option>
-                <option value="students">Students/teachers/admin</option>
-                <option value="teachers">Teachers/admin</option>
-                <option value="selected">Selected people only</option>
-              </select>
-            </label>
-            <label id="locSelectedWrap" hidden>Recipients
-              <select id="locSelectedUsers" multiple size="3" aria-label="People who can see your location"></select>
-            </label>
-            <label>Expiry
-              <select id="locExpiry">
-                <option value="15">15 minutes</option>
-                <option value="30" selected>30 minutes</option>
-                <option value="60">1 hour</option>
-                <option value="240">4 hours</option>
-                <option value="720">12 hours</option>
-              </select>
-            </label>
-            <button id="locStart" class="primary">Start sharing</button>
-            <button id="locPause" class="secondary">Pause</button>
-            <button id="locResume" class="secondary" hidden>Resume</button>
-            <button id="locStop" class="danger">Stop sharing</button>
+      </section>
+      <div class="map-workspace">
+        <div class="live-sharing-bar">
+          <label class="consent-label"><input id="locConsent" type="checkbox" /> I consent to share my current GPS location</label>
+          <label>Audience
+            <select id="locAudience" aria-label="Location sharing audience">
+              <option value="all_authenticated">All authenticated users</option>
+              <option value="students">Students/teachers/admin</option>
+              <option value="teachers">Teachers/admin</option>
+              <option value="selected">Selected people only</option>
+            </select>
+          </label>
+          <label id="locSelectedWrap" hidden>Recipients
+            <select id="locSelectedUsers" multiple size="3" aria-label="People who can see your location"></select>
+          </label>
+          <label>Expiry
+            <select id="locExpiry" aria-label="Location sharing expiry">
+              <option value="15">15 minutes</option>
+              <option value="30" selected>30 minutes</option>
+              <option value="60">1 hour</option>
+              <option value="240">4 hours</option>
+              <option value="720">12 hours</option>
+            </select>
+          </label>
+          <div class="live-sharing-actions">
+            <button id="locStart" class="primary" type="button">Start sharing</button>
+            <button id="locPause" class="secondary" type="button">Pause</button>
+            <button id="locResume" class="secondary" type="button" hidden>Resume</button>
+            <button id="locStop" class="danger" type="button">Stop sharing</button>
+            <span id="locStateBadge" class="badge warn">Sharing: off</span>
             <span id="geo" class="status">GPS idle.</span>
           </div>
-          <p class="muted" style="margin:6px 0 0">Sharing is opt-in, audience-restricted, and ends on stop, expiry, or stale timeout.</p>
+          <p class="muted live-sharing-note">Sharing is opt-in, audience-restricted, and ends on stop, expiry, or stale timeout.</p>
         </div>
-        <div id="map"></div>
-        <p class="muted" style="margin:8px 0 0">Base map: selectable OpenStreetMap-derived providers; &copy; OpenStreetMap contributors (<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">copyright and licence</a>). Attribution is shown on the map and changes with the selected provider. Campus building, road, and facility data: &copy; OpenStreetMap contributors, licensed under the <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database License (ODbL) 1.0</a>. Browser geolocation requires user permission and a secure context in deployment (HTTPS) or localhost. Admin role does not bypass location privacy by default.</p>
+        <div class="map-wrap">
+          <div id="map"></div>
+          <div class="map-overlay-controls">
+            <div class="tile-control" aria-label="Base map settings">
+              <label for="tileProvider">Base map</label>
+              <select id="tileProvider" aria-label="Base map provider"></select>
+              <button id="retryTiles" type="button" class="secondary" hidden>Retry tiles</button>
+              <a id="tilePolicy" class="tile-policy" target="_blank" rel="noopener" hidden>Usage policy</a>
+              <span id="tileStatus" class="tile-status" role="status" aria-live="polite"></span>
+            </div>
+            <button id="fitCampus" type="button" class="secondary" title="Fit the map to seeded IIUC campus data">Fit campus</button>
+          </div>
+          <p id="msg" class="status"></p>
+        </div>
+        <p class="muted map-legal-note">Base map: selectable OpenStreetMap-derived providers; &copy; OpenStreetMap contributors (<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">copyright and licence</a>). Attribution is shown on the map and changes with the selected provider. Campus building, road, and facility data: &copy; OpenStreetMap contributors, licensed under the <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database License (ODbL) 1.0</a>. Browser geolocation requires user permission and a secure context in deployment (HTTPS) or localhost. Admin role does not bypass location privacy by default.</p>
       </div>
-      <div class="card"><h3>Campus locations</h3><div id="campusCount" class="status"></div><div id="campusList" class="list"></div></div>
-      <div class="card"><h3>Markers</h3><div id="markerCount" class="status"></div><div id="markerList" class="list"></div>
-        <form id="markerForm" class="row" style="margin-top:8px;flex-direction:column;align-items:stretch">
-          <input name="title" placeholder="Marker title" required />
-          <input name="description" placeholder="Description" />
-          <select name="categoryId" id="markerFormCategory"><option value="">No category</option></select>
-          <input name="latitude" placeholder="Lat (click map)" required />
-          <input name="longitude" placeholder="Lng (click map)" required />
-          <button class="primary" type="submit">Add marker</button>
-        </form>
-      </div>
-      <div class="card"><h3>Live users</h3><div id="liveList" class="list"></div></div>
     </div>
-    <p id="msg" class="status"></p>
-  </main>
-  <footer class="app-footer"><span>&copy; <span data-app-name>IIUC Live Campus Map</span></span><span>Base map data &copy; OpenStreetMap contributors.</span></footer>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <footer class="app-footer"><span>&copy; <span data-app-name>IIUC Live Campus Map</span></span><span>Base map data &copy; OpenStreetMap contributors.</span></footer>
+  </div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="js/config.js"></script><script src="js/app.js"></script>
   <script>
     // Real IIUC Kumira campus framing (main campus polygon: OSM way 276731950).
@@ -887,6 +908,14 @@
       Array.from($('#locSelectedUsers')?.options || []).forEach((o) => { o.selected = wanted.has(Number(o.value)); });
     }
 
+    function setLocStateBadge(state) {
+      const badge = document.getElementById('locStateBadge');
+      if (!badge) return;
+      if (state === 'on') { badge.textContent = 'Sharing: on'; badge.className = 'badge ok'; }
+      else if (state === 'paused') { badge.textContent = 'Sharing: paused'; badge.className = 'badge warn'; }
+      else { badge.textContent = 'Sharing: off'; badge.className = 'badge warn'; }
+    }
+
     async function syncLocationStatus() {
       try {
         const res = await api('/api/v1/location/status');
@@ -910,6 +939,7 @@
         $('#locPause').hidden = !prefs.is_sharing;
         $('#locResume').hidden = !paused;
         if (paused) await stopSharingLocal('Sharing paused.');
+        setLocStateBadge(prefs.is_sharing ? 'on' : paused ? 'paused' : 'off');
       } catch (_) {}
     }
 
@@ -957,6 +987,7 @@
         startWatch();
         $('#locPause').hidden = false;
         $('#locResume').hidden = true;
+        setLocStateBadge('on');
         show('Sharing started with recorded consent.','status ok');
       } catch(e){ show(e.message,'status error'); }
     };
@@ -967,6 +998,7 @@
         await api('/api/v1/location/pause',{method:'POST'});
         $('#locPause').hidden = true;
         $('#locResume').hidden = false;
+        setLocStateBadge('paused');
         loadAll();
         show('Sharing paused. Your live point was removed.', 'status ok');
       } catch(e){ show(e.message,'status error'); }
@@ -985,11 +1017,12 @@
         startWatch();
         $('#locPause').hidden = false;
         $('#locResume').hidden = true;
+        setLocStateBadge('on');
         show('Sharing resumed.', 'status ok');
       } catch(e){ show(e.message,'status error'); }
     };
 
-    $('#locStop').onclick = async ()=>{ try{ await stopSharingLocal('GPS stopped.'); await api('/api/v1/location/stop',{method:'POST'}); $('#locConsent').checked = false; $('#locPause').hidden = true; $('#locResume').hidden = true; loadAll(); show('Sharing stopped.','status ok'); } catch(e){ show(e.message,'status error'); } };
+    $('#locStop').onclick = async ()=>{ try{ await stopSharingLocal('GPS stopped.'); await api('/api/v1/location/stop',{method:'POST'}); $('#locConsent').checked = false; $('#locPause').hidden = true; $('#locResume').hidden = true; setLocStateBadge('off'); loadAll(); show('Sharing stopped.','status ok'); } catch(e){ show(e.message,'status error'); } };
 
     let myLocMarker=null; document.getElementById('myLoc').onclick=()=>{ if(!navigator.geolocation) return show('Geolocation not supported.','status error'); navigator.geolocation.getCurrentPosition((pos)=>{ const ll=[pos.coords.latitude,pos.coords.longitude]; if(myLocMarker) map.removeLayer(myLocMarker); myLocMarker=L.circleMarker(ll,{radius:8,color:'#1d4ed8',fillColor:'#3b82f6',fillOpacity:.9,pane:'userMarkersPane',bubblingMouseEvents:false}).addTo(map).bindPopup('Your location (not shared)').openPopup(); map.setView(ll,16); },(e)=>show('GPS error: '+e.message,'status error'),{enableHighAccuracy:true}); };
 
@@ -1042,6 +1075,26 @@
         socket.on('connect_error', (e)=>show('Socket: '+e.message,'status error'));
       } catch (e) { show('Socket unavailable: ' + e.message, 'status error'); }
     }
+    const panelSheetBtn = document.getElementById('panelSheetBtn');
+    const mapPanelEl = document.getElementById('mapPanel');
+    if (panelSheetBtn && mapPanelEl) {
+      panelSheetBtn.addEventListener('click', () => {
+        if (mapPanelEl.classList.contains('sheet-full')) {
+          mapPanelEl.classList.remove('sheet-full', 'sheet-half');
+        } else if (mapPanelEl.classList.contains('sheet-half')) {
+          mapPanelEl.classList.remove('sheet-half');
+          mapPanelEl.classList.add('sheet-full');
+        } else {
+          mapPanelEl.classList.add('sheet-half');
+        }
+        const expanded = mapPanelEl.classList.contains('sheet-half') || mapPanelEl.classList.contains('sheet-full');
+        panelSheetBtn.setAttribute('aria-expanded', String(expanded));
+        panelSheetBtn.textContent = mapPanelEl.classList.contains('sheet-full')
+          ? 'Collapse panel'
+          : mapPanelEl.classList.contains('sheet-half') ? 'Expand fully' : 'Expand panel';
+      });
+    }
+
     init();
   </script>
 </body>

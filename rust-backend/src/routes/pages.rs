@@ -36,9 +36,9 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/map3d", get(map3d_page))
         .route("/explore", get(map3d_page))
         .route("/dashboard", get(dashboard_page))
-        .route("/live-location", get(map_page))
-        .route("/profile", get(map_page))
-        .route("/settings", get(map_page))
+        .route("/live-location", get(live_location_page))
+        .route("/profile", get(profile_page))
+        .route("/settings", get(settings_page))
         .route("/admin/{page}", get(admin_subpage))
         .with_state(state)
 }
@@ -89,6 +89,18 @@ async fn map_page(State(state): State<Arc<AppState>>) -> Response {
 
 async fn dashboard_page(State(state): State<Arc<AppState>>) -> Response {
     serve(&state, "dashboard.html").await
+}
+
+async fn live_location_page(State(state): State<Arc<AppState>>) -> Response {
+    serve(&state, "live-location.html").await
+}
+
+async fn profile_page(State(state): State<Arc<AppState>>) -> Response {
+    serve(&state, "profile.html").await
+}
+
+async fn settings_page(State(state): State<Arc<AppState>>) -> Response {
+    serve(&state, "settings.html").await
 }
 
 async fn map3d_page(State(state): State<Arc<AppState>>) -> Response {
