@@ -150,7 +150,7 @@ fn cookie_value_from_str(raw: &str, name: &str) -> Option<String> {
 
 async fn ensure_session_table(state: &AppState) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "CREATE TABLE IF NOT EXISTS sessions (\
+        "CREATE TABLE IF NOT EXISTS rust_sessions (\
              id TEXT PRIMARY KEY, \
              user_id INTEGER NOT NULL, \
              expires_at TEXT NOT NULL, \
@@ -167,7 +167,7 @@ async fn lookup_session_user(state: &Arc<AppState>, cookie_header: &str) -> Opti
     let token = cookie_value_from_str(cookie_header, &state.config.session_cookie_name)?;
     ensure_session_table(state).await.ok()?;
 
-    let session = sqlx::query("SELECT user_id, expires_at FROM sessions WHERE id = ?")
+    let session = sqlx::query("SELECT user_id, expires_at FROM rust_sessions WHERE id = ?")
         .bind(token)
         .fetch_optional(&state.session_db)
         .await
@@ -235,7 +235,7 @@ pub async fn create_session(state: &Arc<AppState>, user_id: i64) -> ApiResult<St
 
     let expires_at = iso_after(8 * 60 * 60);
     let created_at = iso_now();
-    sqlx::query("INSERT INTO sessions (id, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
+    sqlx::query("INSERT INTO rust_sessions (id, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
         .bind(&token)
         .bind(user_id)
         .bind(&expires_at)
@@ -248,7 +248,7 @@ pub async fn create_session(state: &Arc<AppState>, user_id: i64) -> ApiResult<St
 
 /// Delete a session row (logout). Deleting an unknown token is a no-op.
 pub async fn destroy_session(state: &Arc<AppState>, token: &str) -> ApiResult<()> {
-    sqlx::query("DELETE FROM sessions WHERE id = ?")
+    sqlx::query("DELETE FROM rust_sessions WHERE id = ?")
         .bind(token)
         .execute(&state.session_db)
         .await
