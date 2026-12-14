@@ -1,0 +1,6 @@
+﻿Socket.IO client bundle vendored for the Rust backend.
+Source: node_modules/socket.io/client-dist/ (socket.io@4.8.4, devDependency in this repo)
+Licence: MIT (see node_modules/socket.io/LICENSE and https://github.com/socketio/socket.io)
+Version: 4.8.4 (Engine.IO v4 / EIO=4), compatible with socketioxide 0.19.1 default protocol.
+Files: socket.io.min.js, socket.io.min.js.map
+Served by rust-backend at /socket.io/socket.io.js (no frontend change).
