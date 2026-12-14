@@ -132,6 +132,92 @@
     return items;
   }
 
+  function navGroups(user) {
+    if (!user) {
+      return [{ label: 'Main', items: [
+        { href: '/', label: 'Home' },
+        { href: '/map', label: 'Map' },
+        { href: '/map3d', label: '3D Map' },
+      ] }];
+    }
+    if (user.role === 'admin') {
+      return [
+        { label: 'Main', items: [
+          { href: '/map', label: 'Map' },
+          { href: '/map3d', label: '3D Map' },
+          { href: '/live-location', label: 'Live Location' },
+        ] },
+        { label: 'Admin', items: [
+          { href: '/admin/dashboard', label: 'Dashboard' },
+          { href: '/admin/users', label: 'Users' },
+          { href: '/admin/campus', label: 'Campus' },
+          { href: '/admin/markers', label: 'Markers' },
+          { href: '/admin/categories', label: 'Categories' },
+          { href: '/admin/locations', label: 'Locations' },
+          { href: '/admin/logs', label: 'Logs' },
+          { href: '/admin/settings', label: 'Settings' },
+          { href: '/admin/system-health', label: 'System health' },
+        ] },
+        { label: 'Account', items: [
+          { href: '/profile', label: 'Profile' },
+          { href: '/settings', label: 'Settings' },
+        ] },
+      ];
+    }
+    return [
+      { label: 'Main', items: [
+        { href: '/dashboard', label: 'Dashboard' },
+        { href: '/map', label: 'Map' },
+        { href: '/map3d', label: '3D Map' },
+        { href: '/live-location', label: 'Live Location' },
+      ] },
+      { label: 'Account', items: [
+        { href: '/profile', label: 'Profile' },
+        { href: '/settings', label: 'Settings' },
+      ] },
+    ];
+  }
+
+  function navLinkHtml(item, current) {
+    const active = (item.href.replace(/\/$/, '') || '/') === current ? ' aria-current="page"' : '';
+    return `<a href="${esc(appUrl(item.href))}"${active}>${esc(item.label)}</a>`;
+  }
+
+  function wireShellDrawer(container) {
+    if ($('#shellMenuBtn')) return;
+    const host = $('header') || $('[data-main]') || $('main');
+    if (!host || !container) return;
+    if (!container.id) container.id = 'side-nav';
+    const btn = document.createElement('button');
+    btn.id = 'shellMenuBtn';
+    btn.type = 'button';
+    btn.className = 'shell-menu-btn';
+    btn.setAttribute('aria-label', 'Open navigation');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-controls', container.id);
+    btn.textContent = 'Menu';
+    host.prepend(btn);
+    let overlay = $('.shell-overlay');
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.className = 'shell-overlay';
+      overlay.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(overlay);
+    }
+    const setOpen = (open) => {
+      document.body.classList.toggle('shell-open', open);
+      btn.setAttribute('aria-expanded', String(open));
+      btn.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
+      if (open) container.querySelector('a')?.focus();
+      else btn.focus();
+    };
+    btn.addEventListener('click', () => setOpen(!document.body.classList.contains('shell-open')));
+    overlay.addEventListener('click', () => setOpen(false));
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && document.body.classList.contains('shell-open')) setOpen(false);
+    });
+  }
+
   function updateBadges() {
     const online = $('#badge-online');
     if (online) {
@@ -176,20 +262,73 @@
     const appName = $('#app-name'); if (appName) appName.textContent = cfg.appName;
     $$('[data-app-name]').forEach((el) => { el.textContent = cfg.appName; });
 
-    const nav = $('#app-nav') || $('header nav.row') || $('header nav');
-    if (nav) {
-      const items = navItems(state.user, cfg);
-      const current = here;
-      const logoutBtn = state.user ? `<button type="button" class="secondary" data-logout>Logout</button>` : '';
-      nav.innerHTML = items.map((i) => `<a href="${esc(appUrl(i.href))}"${(i.href.replace(/\/$/, '') || '/') === current ? ' aria-current="page"' : ''}>${esc(i.label)}</a>`).join('') + logoutBtn;
-      nav.querySelector('[data-logout]')?.addEventListener('click', logout);
+    // Shell variant: explicit opts.shell wins; otherwise app when signed in.
+    // The fullscreen 3D explorer (.app-frame) owns its chrome until its own
+    // phase, so it always renders the public topbar and gets no bottom nav.
+    let shell = (opts.shell === 'public' || opts.shell === 'app')
+      ? opts.shell
+      : (state.user ? 'app' : 'public');
+    if (document.querySelector('.app-frame')) shell = 'public';
+
+    const appNav = $('#app-nav');
+    const fallbackNav = $('header nav.row') || $('header nav');
+    if (shell === 'app' && state.user) {
+      // App topbar shows only the user chip; page sidebars/bottom nav own
+      // navigation and logout. Fallback navs without #app-nav are page-owned
+      // (e.g. /map's own #logout) and are left untouched.
+      if (appNav) {
+        appNav.innerHTML = `<span class="user-chip">${esc(state.user.display_name || '')} (${esc(state.user.role || '')})</span>`;
+      }
+      const header = $('header');
+      if (header && !$('#badge-session')) {
+        const meta = document.createElement('div');
+        meta.className = 'header-meta';
+        meta.innerHTML = '<span id="badge-online" class="badge">Online</span><span id="badge-session" class="badge">Session</span><span id="badge-socket" class="badge">Socket: idle</span>';
+        header.appendChild(meta);
+      }
+    } else {
+      const nav = appNav || fallbackNav;
+      if (nav) {
+        let items;
+        if (!state.user) {
+          items = navItems(null, cfg);
+        } else {
+          items = [
+            { href: roleHome(state.user), label: state.user.role === 'admin' ? 'Admin Dashboard' : 'Dashboard' },
+            { href: '/map', label: 'Map' },
+            { href: '/map3d', label: '3D Map' },
+          ];
+        }
+        const logoutBtn = state.user ? `<button type="button" class="secondary" data-logout>Logout</button>` : '';
+        nav.innerHTML = items.map((i) => navLinkHtml(i, here)).join('') + logoutBtn;
+        nav.querySelector('[data-logout]')?.addEventListener('click', logout);
+      }
     }
 
-    const side = $('#side-nav') || $('#sideNav');
-    if (side && state.user) {
-      const items = navItems(state.user, cfg);
-      const current = here;
-      side.innerHTML = items.map((i) => `<a href="${esc(appUrl(i.href))}"${(i.href.replace(/\/$/, '') || '/') === current ? ' aria-current="page"' : ''}>${esc(i.label)}</a>`).join('');
+    const side = $('#side-nav') || $('#sideNav') || $('[data-shell-sidebar]');
+    if (shell === 'app' && state.user && side) {
+      side.innerHTML = navGroups(state.user).map((g) =>
+        `<div class="nav-group-label">${esc(g.label)}</div>` + g.items.map((i) => navLinkHtml(i, here)).join('')
+      ).join('');
+    }
+    if (shell === 'app' && side) wireShellDrawer(side);
+
+    if (shell === 'app' && state.user) {
+      if (!document.querySelector('.shell-bottom-nav')) {
+        const bottomItems = [
+          { href: roleHome(state.user), label: state.user.role === 'admin' ? 'Admin Dashboard' : 'Dashboard' },
+          { href: '/map', label: 'Map' },
+          { href: '/map3d', label: '3D Map' },
+          { href: '/live-location', label: 'Live Location' },
+          { href: '/profile', label: 'Profile' },
+        ];
+        const bottomNav = document.createElement('nav');
+        bottomNav.className = 'shell-bottom-nav';
+        bottomNav.setAttribute('aria-label', 'Primary mobile');
+        bottomNav.innerHTML = bottomItems.map((i) => navLinkHtml(i, here)).join('');
+        document.body.appendChild(bottomNav);
+      }
+      document.body.classList.add('has-bottom-nav');
     }
 
     // Static GitHub Pages uses .html files; rewrite root-relative links so the
@@ -215,7 +354,7 @@
     updateBadges();
     window.addEventListener('online', updateBadges);
     window.addEventListener('offline', updateBadges);
-    return { config: cfg, user: state.user };
+    return { config: cfg, user: state.user, shell };
   }
 
   function connectSocket(onUpdate) {
@@ -236,7 +375,7 @@
   window.IIUC = {
     $, $$, esc, api, apiUrl, appUrl, routePath, basePath: BASE_PATH,
     isCrossOriginApi, socketUrl, formObject, setNotice, noticeHtml,
-    setLoading, loadConfig, loadSession, renderShell, roleHome, logout, connectSocket, state,
+    setLoading, loadConfig, loadSession, renderShell, roleHome, navItems, navGroups, logout, connectSocket, state,
   };
   window.api = api; window.$ = $; window.esc = esc; // compatibility for existing pages
 })();

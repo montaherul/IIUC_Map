@@ -50,7 +50,7 @@
   <script src="js/config.js"></script><script src="js/app.js"></script>
   <script>
     (async () => {
-      const shell = await IIUC.renderShell({ publicOnly: true });
+      const shell = await IIUC.renderShell({ shell: 'public' });
       if (shell?.redirected) return;
       if (shell?.config?.registrationEnabled === false) {
         IIUC.setNotice($('#regNotice'), 'warn', 'Registration is currently disabled.');
