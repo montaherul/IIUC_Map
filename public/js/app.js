@@ -263,9 +263,9 @@
     $$('[data-app-name]').forEach((el) => { el.textContent = cfg.appName; });
 
     // Shell variant: explicit opts.shell wins; otherwise app when signed in.
-    // The fullscreen 3D explorer (.app-frame) uses the app shell too
-    // (sidebar + user chip) but keeps its own status/loading chrome:
-    // no injected header badges and no bottom nav over the map.
+    // Legacy .app-frame pages (fullscreen 3D) skip badge injection and the
+    // bottom nav; the 3D page now uses the standard dashboard shell, so
+    // this only matters if an old .app-frame element ever reappears.
     let shell = (opts.shell === 'public' || opts.shell === 'app')
       ? opts.shell
       : (state.user ? 'app' : 'public');
