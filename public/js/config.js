@@ -19,6 +19,17 @@
  * API host (meta iiuc-api-base) for live data instead.
  */
 (function () {
+  // Clean URLs: GitHub Pages serves page.html at the extensionless /page
+  // (and index.html at its directory), but has no redirect rules to hide
+  // the .html suffix when the .html URL is opened directly. Strip it from
+  // the address bar without reloading (same-origin replaceState only).
+  try {
+    const p = location.pathname || '';
+    if (/\.html$/i.test(p)) {
+      const clean = p.replace(/\/index\.html$/i, '/').replace(/\.html$/i, '');
+      if (clean !== p) history.replaceState(null, '', clean + location.search + location.hash);
+    }
+  } catch (_) {}
   if (window.IIUC_RUNTIME_CONFIG) return;
   function meta(name) {
     const el = document.querySelector(`meta[name="${name}"]`);
