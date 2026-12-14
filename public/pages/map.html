@@ -12,31 +12,6 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/app.css" />
   <link rel="stylesheet" href="css/atlas.css" />
-  <style>
-    .map-controls { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:8px 0; }
-    .layer-toggles { display:flex; gap:8px; flex-wrap:wrap; align-items:center; padding:8px 10px; border:1px solid var(--line); border-radius:var(--radius-md); background:var(--panel-soft); }
-    .layer-toggles label { display:inline-flex; align-items:center; gap:6px; font-size:13px; color:var(--text); cursor:pointer; }
-    .layer-count { color:var(--info); font-size:12px; font-variant-numeric:tabular-nums; }
-    .map-legend { display:flex; gap:10px; flex-wrap:wrap; align-items:center; padding:8px 10px; border:1px solid var(--line); border-radius:var(--radius-md); background:var(--panel-soft); font-size:13px; }
-    .legend-item { display:inline-flex; align-items:center; gap:6px; }
-    .legend-swatch { width:14px; height:14px; border-radius:3px; border:1px solid rgba(255,255,255,.2); display:inline-block; }
-    .legend-line { width:18px; height:0; border-top:4px solid var(--cat-road); border-radius:2px; display:inline-block; }
-    .campus-summary { color:var(--nav-text); font-size:12px; }
-    .leaflet-div-icon.campus-icon { background:transparent; border:0; }
-    .campus-pin { width:28px; height:28px; border-radius:50% 50% 50% 0; transform:rotate(-45deg); display:flex; align-items:center; justify-content:center; border:2px solid rgba(255,255,255,.9); box-shadow:0 2px 8px rgba(0,0,0,.35); }
-    .campus-pin span { transform:rotate(45deg); font-size:13px; line-height:1; }
-    .campus-pin.building { background:var(--cat-building); }
-    .campus-pin.road { background:var(--cat-road); }
-    .campus-pin.poi { background:var(--cat-poi); }
-    .campus-pin.unknown { background:#64748b; }
-    .leaflet-tooltip.campus-tip { background:var(--panel-solid); color:var(--text); border:1px solid var(--line); box-shadow:0 4px 12px rgba(0,0,0,.4); font-family:var(--font-sans); }
-    .tile-control { display:inline-flex; gap:8px; flex-wrap:wrap; align-items:center; padding:8px 10px; border:1px solid var(--line); border-radius:var(--radius-md); background:var(--panel-soft); font-size:13px; color:var(--text); }
-    .tile-control select { min-width:170px; }
-    .tile-status { font-size:12px; color:var(--muted); }
-    .tile-status.error { color:#fca5a5; }
-    .tile-policy { font-size:12px; color:var(--info); }
-    [hidden] { display:none !important; }
-  </style>
 </head>
 <body>
   <header>
