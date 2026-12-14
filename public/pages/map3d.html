@@ -10,9 +10,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css" />
+  <link rel="stylesheet" href="css/app.css" />
   <link rel="stylesheet" href="css/atlas.css" />
   <style>
-    :root{color-scheme:dark;--bg:#080d14;--panel:#101a27;--line:rgba(164,190,210,.13);--muted:#8294a7;--mint:#8cf0cf;--blue:#8aa7ff}
+    :root{--mint:var(--accent);--blue:var(--info)}
     *{box-sizing:border-box}html,body{height:100%;margin:0}body{background:var(--bg);color:#edf5f5;font-family:'Inter',system-ui,sans-serif}button,input,select{font:inherit}button{cursor:pointer}
     .app-frame{height:100dvh;min-height:640px;display:grid;grid-template-columns:330px minmax(0,1fr);overflow:hidden;background:radial-gradient(ellipse at 72% -10%,#173b43 0,transparent 34%),#080d14}
     .rail{z-index:5;display:flex;flex-direction:column;padding:22px 18px 16px;background:linear-gradient(180deg,rgba(17,29,42,.98),rgba(11,19,29,.98));border-right:1px solid var(--line);min-height:0}

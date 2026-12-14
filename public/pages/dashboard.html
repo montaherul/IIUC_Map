@@ -6,49 +6,39 @@
   <meta name="iiuc-api-base" content="" />
   <title>User Dashboard</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-  <link rel="stylesheet" href="/css/app.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/app.css" />
   <link rel="stylesheet" href="css/atlas.css" />
   <style>
-    body { margin:0; }
-    .dash { display:grid; grid-template-columns: 260px 1fr; min-height:100vh; }
-    .side { background:#0f172a; color:#e5e7eb; padding:20px 16px; display:flex; flex-direction:column; gap:14px; }
-    .side .brand { display:flex; gap:10px; align-items:center; }
-    .side .logo { width:40px; height:40px; border-radius:10px; background:#1d4ed8; display:grid; place-items:center; font-weight:700; }
-    .side .muted { color:#94a3b8; }
-    .side nav { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
-    .side nav a, .side nav button { color:#e5e7eb; text-decoration:none; padding:10px 12px; border-radius:10px; border:1px solid transparent; background:transparent; text-align:left; cursor:pointer; font:inherit; }
-    .side nav a:hover, .side nav button:hover, .side nav a.active { background:#1e293b; border-color:#334155; }
-    .side .spacer { flex:1; }
-    .main { padding:20px; background:#f8fafc; min-width:0; }
-    .topbar { display:flex; justify-content:space-between; gap:16px; align-items:flex-start; margin-bottom:16px; flex-wrap:wrap; }
-    .cards { display:grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap:14px; margin-bottom:16px; }
-    .panel { background:#fff; border:1px solid #e5e7eb; border-radius:16px; padding:16px; box-shadow:0 1px 2px rgba(0,0,0,.04); }
-    .map-wrap { background:#fff; border:1px solid #e5e7eb; border-radius:16px; padding:12px; box-shadow:0 1px 2px rgba(0,0,0,.04); }
-    #map { height: 62vh; min-height:420px; border-radius:12px; }
-    .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
-    .pill { display:inline-block; padding:4px 10px; border-radius:999px; background:#e2e8f0; font-size:12px; }
-    .ok { background:#dcfce7; color:#166534; } .warn { background:#fef3c7; color:#92400e; } .err { background:#fee2e2; color:#991b1b; }
-    .controls { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
-    .controls select, .controls button { padding:9px 12px; border-radius:10px; border:1px solid #cbd5e1; background:#fff; }
-    .controls button.primary { background:#1d4ed8; color:#fff; border-color:#1d4ed8; cursor:pointer; }
-    .controls button { cursor:pointer; }
-    .muted { color:#64748b; }
-    @media (max-width: 960px) { .dash { grid-template-columns: 1fr; } .side { min-height:auto; } .cards { grid-template-columns: 1fr; } #map { height: 50vh; } }
+    /* Dashboard layout only — colors/components come from the shared theme (app.css). */
+    .dash { display:grid; grid-template-columns: var(--sidebar-w) 1fr; min-height:100vh; }
+    .dash-side { display:flex; flex-direction:column; gap:14px; width:auto; }
+    .dash-side .spacer { flex:1; }
+    .brand-title { font:600 16px var(--font-display); letter-spacing:.02em; }
+    .dash-main h2 { margin:0; }
+    .dash-main .app-footer { margin-top:16px; }
+    .dash-cards { margin-bottom:16px; }
+    .dash-value { font:700 20px var(--font-display); margin-top:6px; }
+    .map-head { margin-bottom:10px; }
+    #map { height:62vh; min-height:420px; }
+    #notice { margin-top:10px; font-size:13px; }
+    @media (max-width: 960px) { .dash { grid-template-columns: 1fr; } #map { height: 50vh; } }
   </style>
 </head>
 <body>
 <div class="dash">
-  <aside class="side">
+  <aside class="app-sidebar dash-side">
     <div class="brand">
-      <div class="logo">II</div>
       <div>
-        <div style="font-weight:700">IIUC Campus</div>
-        <div class="muted" style="font-size:12px">User dashboard</div>
+        <div class="brand-title">IIUC Campus</div>
+        <div class="muted">User dashboard</div>
       </div>
     </div>
-    <div id="sideUser" class="muted" style="font-size:14px">Loading...</div>
-    <nav id="side-nav" aria-label="User">
-      <a href="/dashboard" class="active">Dashboard</a>
+    <div id="sideUser" class="muted">Loading...</div>
+    <nav id="side-nav" class="side-nav" aria-label="User">
+      <a href="/dashboard" aria-current="page">Dashboard</a>
       <a href="/map">Full Map</a>
       <a href="/map3d">3D Map</a>
       <a href="/live-location">Live Location</a>
@@ -57,80 +47,80 @@
     </nav>
     <div class="spacer"></div>
     <nav>
-      <button id="logoutBtn" type="button">Logout</button>
+      <button id="logoutBtn" class="button secondary" type="button">Logout</button>
     </nav>
   </aside>
 
-  <main class="main">
-    <div class="topbar">
+  <main class="app-main fluid dash-main">
+    <div class="spread" style="margin-bottom:16px">
       <div>
-        <p class="eyebrow" style="margin:0 0 6px 0;color:#64748b;font-size:12px;letter-spacing:.04em;text-transform:uppercase">Student / Teacher</p>
-        <h2 id="welcome" style="margin:0">Welcome</h2>
+        <p class="eyebrow" style="margin:0 0 6px 0">Student / Teacher</p>
+        <h2 id="welcome">Welcome</h2>
         <p id="statusLine" class="muted" style="margin:6px 0 0 0">Loading your dashboard...</p>
       </div>
       <div class="row">
-        <span id="shareBadge" class="pill warn">Sharing: off</span>
-        <span id="netBadge" class="pill">Online</span>
+        <span id="shareBadge" class="badge warn">Sharing: off</span>
+        <span id="netBadge" class="badge">Online</span>
       </div>
     </div>
 
-    <div class="cards">
-      <div class="panel">
-        <div class="muted" style="font-size:12px">Your role</div>
-        <div id="roleCard" style="font-size:20px;font-weight:700;margin-top:6px">-</div>
-        <div class="muted" style="font-size:13px;margin-top:6px">Admin controls are hidden for user accounts.</div>
+    <div class="grid dash-cards">
+      <div class="card">
+        <div class="muted">Your role</div>
+        <div id="roleCard" class="dash-value">-</div>
+        <div class="muted">Admin controls are hidden for user accounts.</div>
       </div>
-      <div class="panel">
-        <div class="muted" style="font-size:12px">Campus points</div>
-        <div id="poiCard" style="font-size:20px;font-weight:700;margin-top:6px">-</div>
-        <div class="muted" style="font-size:13px;margin-top:6px">Loaded from campus GeoJSON.</div>
+      <div class="card">
+        <div class="muted">Campus points</div>
+        <div id="poiCard" class="dash-value">-</div>
+        <div class="muted">Loaded from campus GeoJSON.</div>
       </div>
-      <div class="panel">
-        <div class="muted" style="font-size:12px">Visible live users</div>
-        <div id="liveCard" style="font-size:20px;font-weight:700;margin-top:6px">-</div>
-        <div class="muted" style="font-size:13px;margin-top:6px">Only locations you are allowed to see.</div>
+      <div class="card">
+        <div class="muted">Visible live users</div>
+        <div id="liveCard" class="dash-value">-</div>
+        <div class="muted">Only locations you are allowed to see.</div>
       </div>
     </div>
 
-    <div class="map-wrap">
-      <div class="row" style="justify-content:space-between;margin-bottom:10px">
+    <div class="card">
+      <div class="spread map-head">
         <div>
           <h3 style="margin:0">Campus map</h3>
-          <div class="muted" style="font-size:13px">Interactive map. Your live location is shared only when you turn it on.</div>
+          <div class="muted">Interactive map. Your live location is shared only when you turn it on.</div>
         </div>
-        <div class="controls">
-          <select id="audience">
+        <div class="row">
+          <select id="audience" aria-label="Sharing audience">
             <option value="all_authenticated">All authenticated</option>
             <option value="campus">Campus</option>
             <option value="students">Students</option>
             <option value="teachers">Teachers</option>
           </select>
-          <button id="shareBtn" class="primary" type="button">Start sharing</button>
-          <button id="pauseBtn" type="button">Pause</button>
-          <button id="stopBtn" type="button">Stop</button>
+          <button id="shareBtn" class="button primary" type="button">Start sharing</button>
+          <button id="pauseBtn" class="button secondary" type="button">Pause</button>
+          <button id="stopBtn" class="button danger" type="button">Stop</button>
         </div>
       </div>
       <div id="map"></div>
-      <div id="notice" class="muted" style="margin-top:10px;font-size:13px"></div>
+      <div id="notice" class="muted"></div>
     </div>
 
-    <footer class="app-footer" style="margin-top:16px"><span>&copy; <span data-app-name>IIUC Live Campus Map</span></span><span>Base map data &copy; OpenStreetMap contributors.</span></footer>
+    <footer class="app-footer"><span>&copy; <span data-app-name>IIUC Live Campus Map</span></span><span>Base map data &copy; OpenStreetMap contributors.</span></footer>
   </main>
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-<script src="/js/config.js"></script>
-<script src="/js/app.js"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js"></script>
 <script>
 (async function () {
   const notice = (msg, bad) => {
     const el = document.getElementById('notice');
     el.textContent = msg || '';
-    el.style.color = bad ? '#b91c1c' : '#64748b';
+    el.style.color = bad ? 'var(--danger)' : 'var(--muted)';
   };
   const setShareBadge = (on, text) => {
     const el = document.getElementById('shareBadge');
-    el.className = 'pill ' + (on ? 'ok' : 'warn');
+    el.className = 'badge ' + (on ? 'ok' : 'warn');
     el.textContent = text || (on ? 'Sharing: on' : 'Sharing: off');
   };
   document.getElementById('netBadge').textContent = navigator.onLine ? 'Online' : 'Offline';

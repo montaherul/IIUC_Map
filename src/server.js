@@ -123,7 +123,9 @@ function createServerApp({ sessionStore } = {}) {
   app.use('/api/v1/audit', auditRoutes);
   app.use('/api/v1/map', mapRoutes);
 
-  app.use(express.static(path.join(config.root, 'public')));
+  // Page routes are registered below BEFORE the static mount so that
+  // explicit clean routes (notably `/`) are not shadowed by files in
+  // public/ (e.g. the public/index.html redirect stub).
 
   // Page navigations redirect (HTML UX), while the API keeps returning JSON
   // 401/403 so tests and clients get structured errors.
@@ -156,6 +158,8 @@ function createServerApp({ sessionStore } = {}) {
       res.sendFile(path.join(config.root, 'public', 'pages', 'admin', `${page}.html`));
     });
   });
+
+  app.use(express.static(path.join(config.root, 'public')));
 
   app.use((req, res) => fail(res, 404, 'NOT_FOUND', `No route: ${req.method} ${req.path}`));
   app.use((err, _req, res, _next) => {

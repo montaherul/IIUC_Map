@@ -40,6 +40,35 @@ async fn api_404(method: Method, uri: Uri) -> Response {
     (StatusCode::NOT_FOUND, "Not found").into_response()
 }
 
+/// Port of Node's `csrfGuard` (src/middleware/auth.js): mutating /api
+/// requests must send `X-Requested-With: fetch` (the frontend always does),
+/// except login and NODE_ENV=test. Safe methods and non-API paths pass.
+async fn csrf_guard(
+    State(state): State<Arc<AppState>>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let method = req.method().clone();
+    if matches!(method, Method::GET | Method::HEAD | Method::OPTIONS) {
+        return next.run(req).await;
+    }
+    let path = req.uri().path().to_string();
+    if !path.starts_with("/api") || path == "/api/v1/auth/login" || state.config.node_env == "test" {
+        return next.run(req).await;
+    }
+    let ok = req
+        .headers()
+        .get("x-requested-with")
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v == "fetch")
+        .unwrap_or(false);
+    if ok {
+        next.run(req).await
+    } else {
+        crate::error::ApiError::csrf().into_response()
+    }
+}
+
 async fn rate_limit_dispatch(
     State(state): State<Arc<AppState>>,
     req: Request,
@@ -124,6 +153,7 @@ async fn main() -> anyhow::Result<()> {
         )
         .layer(io_layer)
         .layer(from_fn_with_state(state.clone(), rate_limit_dispatch))
+        .layer(from_fn_with_state(state.clone(), csrf_guard))
         .layer(from_fn_with_state(state.clone(), auth::load_user_middleware))
         .layer(from_fn(options_204))
         .layer(from_fn(security_headers))
