@@ -263,12 +263,13 @@
     $$('[data-app-name]').forEach((el) => { el.textContent = cfg.appName; });
 
     // Shell variant: explicit opts.shell wins; otherwise app when signed in.
-    // The fullscreen 3D explorer (.app-frame) owns its chrome until its own
-    // phase, so it always renders the public topbar and gets no bottom nav.
+    // The fullscreen 3D explorer (.app-frame) uses the app shell too
+    // (sidebar + user chip) but keeps its own status/loading chrome:
+    // no injected header badges and no bottom nav over the map.
     let shell = (opts.shell === 'public' || opts.shell === 'app')
       ? opts.shell
       : (state.user ? 'app' : 'public');
-    if (document.querySelector('.app-frame')) shell = 'public';
+    const isAppFrame = !!document.querySelector('.app-frame');
 
     const appNav = $('#app-nav');
     const fallbackNav = $('header nav.row') || $('header nav');
@@ -280,7 +281,7 @@
         appNav.innerHTML = `<span class="user-chip">${esc(state.user.display_name || '')} (${esc(state.user.role || '')})</span>`;
       }
       const header = $('header');
-      if (header && !$('#badge-session')) {
+      if (header && !isAppFrame && !$('#badge-session')) {
         const meta = document.createElement('div');
         meta.className = 'header-meta';
         meta.innerHTML = '<span id="badge-online" class="badge">Online</span><span id="badge-session" class="badge">Session</span><span id="badge-socket" class="badge">Socket: idle</span>';
@@ -313,7 +314,7 @@
     }
     if (shell === 'app' && side) wireShellDrawer(side);
 
-    if (shell === 'app' && state.user) {
+    if (shell === 'app' && state.user && !isAppFrame) {
       if (!document.querySelector('.shell-bottom-nav')) {
         const bottomItems = [
           { href: roleHome(state.user), label: state.user.role === 'admin' ? 'Admin Dashboard' : 'Dashboard' },

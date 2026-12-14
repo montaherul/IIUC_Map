@@ -15,6 +15,13 @@
 </head>
 <body>
   <main class="app-frame">
+    <aside class="app-sidebar map3d-sidebar" data-shell-sidebar aria-label="Navigation">
+      <nav id="side-nav" class="side-nav" aria-label="Primary">
+        <a href="/">Home</a><a href="/map">Map</a><a href="/map3d" aria-current="page">3D Map</a><a href="/login">Login</a>
+      </nav>
+      <div class="spacer"></div>
+      <button id="logout3d" class="button secondary" type="button" hidden>Logout</button>
+    </aside>
     <aside class="rail" id="rail">
       <div class="brand-row">
         <div class="brand-symbol">II</div>
@@ -498,7 +505,21 @@
       }
 
       async function boot() {
-        try { if (window.IIUC && window.IIUC.renderShell) await window.IIUC.renderShell(); } catch (_) {}
+        try {
+          if (window.IIUC && window.IIUC.renderShell) {
+            var shell3d = await window.IIUC.renderShell();
+            if (shell3d && shell3d.user) {
+              var lo3d = $('logout3d');
+              if (lo3d) {
+                lo3d.hidden = false;
+                lo3d.addEventListener('click', async function () {
+                  try { await window.IIUC.api('/api/v1/auth/logout', { method: 'POST' }); } catch (_) {}
+                  location.href = window.IIUC.appUrl('/login');
+                });
+              }
+            }
+          }
+        } catch (_) {}
         try {
           var results = await Promise.all([fetchJsonWithFallback(MAP_CONFIG_ENDPOINT), fetchJsonWithFallback(MAP_DATA_ENDPOINT)]);
           var configPayload = results[0];
