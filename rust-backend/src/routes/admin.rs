@@ -7,13 +7,13 @@ use std::{collections::HashMap, fs, sync::Arc};
 use axum::{
     extract::{Path, Query, State},
     http::Extensions,
-    routing::{delete, get, patch, post, put},
+    routing::{get, patch, post},
     Json, Router,
 };
 use base64::Engine;
 use rand::{rngs::OsRng, TryRngCore};
-use serde_json::{json, Map, Value};
-use sqlx::{Arguments, Row, SqlitePool};
+use serde_json::{json, Value};
+use sqlx::{Row, SqlitePool};
 
 use crate::{
     auth::{now_iso, require_role},
@@ -126,16 +126,6 @@ fn as_trimmed_string(v: Option<&Value>) -> Option<String> {
         }
     }
 }
-fn truthy(v: Option<&Value>) -> bool {
-    match v {
-        None | Some(Value::Null) => false,
-        Some(Value::Bool(b)) => *b,
-        Some(Value::Number(n)) => n.as_f64().map(|f| f != 0.0 && !f.is_nan()).unwrap_or(false),
-        Some(Value::String(s)) => !s.is_empty(),
-        _ => true,
-    }
-}
-
 fn user_value(row: &sqlx::sqlite::SqliteRow) -> Value {
     json!({
         "id": row.try_get::<i64, _>("id").ok(),

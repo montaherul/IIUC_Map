@@ -7,7 +7,7 @@ use std::{collections::HashMap, sync::Arc};
 use axum::{
     extract::{Path, Query, State},
     http::Extensions,
-    routing::{delete, get, patch, post},
+    routing::{get, patch},
     Json, Router,
 };
 use serde_json::{json, Map, Value};

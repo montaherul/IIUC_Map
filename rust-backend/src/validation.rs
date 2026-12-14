@@ -12,6 +12,9 @@ use crate::error::{ApiError, ApiResult};
 /// keep the JavaScript camelCase spelling so route modules can read them the
 /// same way as the Node code.
 #[allow(non_snake_case)]
+// Some limits mirror Node's LIMITS for parity even where Rust currently
+// validates inline (source/audienceMax/geoJsonMaxBytes).
+#[allow(dead_code)]
 pub struct Limits {
     pub email: u64,
     pub passwordMin: u64,
@@ -503,6 +506,7 @@ pub fn validate_id(v: &Value, field: &str) -> ApiResult<i64> {
 
 // --- GeoJSON boundary validation (validateGeoJson and its helpers) ---------
 
+#[allow(dead_code)] // GeoJSON boundary validation ported for parity; seed checks live in db.rs
 fn is_lng_lat_pair(value: &Value) -> bool {
     let Some(pair) = value.as_array() else {
         return false;
@@ -519,6 +523,7 @@ fn is_lng_lat_pair(value: &Value) -> bool {
         && (-90.0..=90.0).contains(&lat)
 }
 
+#[allow(dead_code)]
 fn validate_ring(ring: &Value, path: &str) -> ApiResult<()> {
     let Some(positions) = ring.as_array() else {
         return Err(ApiError::validation(format!(
@@ -548,6 +553,7 @@ fn validate_ring(ring: &Value, path: &str) -> ApiResult<()> {
     Ok(())
 }
 
+#[allow(dead_code)]
 fn validate_polygon_coords(coords: &Value, path: &str) -> ApiResult<()> {
     let Some(rings) = coords.as_array() else {
         return Err(ApiError::validation(format!(
@@ -567,6 +573,7 @@ fn validate_polygon_coords(coords: &Value, path: &str) -> ApiResult<()> {
 
 /// `validateGeoJson(v, { required })`, returning the compact JSON string the
 /// Node implementation stores in the database.
+#[allow(dead_code)]
 pub fn validate_geojson(v: &Value, required: bool) -> ApiResult<Option<String>> {
     if is_absent(v) {
         return if required {

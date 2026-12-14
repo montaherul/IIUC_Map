@@ -186,6 +186,7 @@ pub async fn auth_limit(
 }
 
 /// Name used in `INTERFACES.md`; identical to [`api_limit`].
+#[allow(dead_code)]
 pub async fn api_rate_limit(
     state: State<Arc<AppState>>,
     req: Request,
@@ -195,6 +196,7 @@ pub async fn api_rate_limit(
 }
 
 /// Name used in `INTERFACES.md`; identical to [`auth_limit`].
+#[allow(dead_code)]
 pub async fn auth_rate_limit(
     state: State<Arc<AppState>>,
     req: Request,

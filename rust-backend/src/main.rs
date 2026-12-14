@@ -21,10 +21,9 @@ use axum::{
     response::{IntoResponse, Response},
     Router,
 };
-use socketioxide::SocketIo;
 use tokio::net::TcpListener;
 use tower_http::services::ServeDir;
-use tracing::{error, info};
+use tracing::info;
 
 use crate::config::Config;
 use crate::db::{connect_pools, run_migrations};

@@ -23,8 +23,7 @@ use crate::{
     validation,
 };
 
-#[path = "../services/locations.rs"]
-mod svc;
+use crate::services::locations as svc;
 
 const UPDATE_THROTTLE_MS: u128 = 1000;
 

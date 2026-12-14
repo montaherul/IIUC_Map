@@ -7,7 +7,7 @@ use std::{collections::HashMap, sync::Arc};
 use axum::{
     extract::{Path, Query, State},
     http::Extensions,
-    routing::{delete, get, patch, post},
+    routing::{get, patch},
     Json, Router,
 };
 use serde_json::{json, Map, Value};
@@ -275,7 +275,7 @@ async fn list_items(db: &SqlitePool, params: &HashMap<String, String>) -> ApiRes
     };
     let offset = query_number(params.get("offset")).unwrap_or(0.0) as i64;
 
-    let mut sql = format!(
+    let sql = format!(
         "{MARKER_SELECT} WHERE {} ORDER BY m.updated_at DESC LIMIT ? OFFSET ?",
         clauses.join(" AND ")
     );

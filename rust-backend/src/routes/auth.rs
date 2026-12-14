@@ -3,7 +3,6 @@
 use axum::{
     extract::State,
     http::{header, Extensions, HeaderMap},
-    response::IntoResponse,
     routing::{get, post},
     Json, Router,
 };
@@ -13,7 +12,7 @@ use crate::{
     auth::{
         self, build_cookie, create_session, destroy_session, find_user_by_email, get_session_user,
         hash_password, insert_sharing_preferences, insert_user, now_iso, role_id_by_name,
-        verify_password, CurrentUser,
+        verify_password,
     },
     error::{ok, ApiError, ApiResult},
     state::AppState,

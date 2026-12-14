@@ -77,6 +77,7 @@ impl ApiError {
             message,
         )
     }
+    #[allow(dead_code)] // kept for parity with Node error helpers; ratelimit.rs builds its own response
     pub fn rate_limited() -> Self {
         Self::new(
             StatusCode::TOO_MANY_REQUESTS,

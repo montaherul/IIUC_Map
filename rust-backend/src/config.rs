@@ -8,6 +8,9 @@ use tracing::warn;
 use crate::tiles::TileConfig;
 
 #[derive(Clone, Debug)]
+// base_url/session_secret are parsed for .env parity with Node; the Rust
+// session tokens are random (config.rs load) so the secret is not read yet.
+#[allow(dead_code)]
 pub struct Config {
     /// Repo root (parent of `rust-backend`).
     pub root: PathBuf,
