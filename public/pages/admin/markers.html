@@ -17,13 +17,13 @@
       <h1>Admin &middot; Markers</h1>
       <div class="admin-session" id="session">checking&hellip;</div>
       <div class="admin-actions">
-        <nav class="row"><a href="/">View site</a><a href="/admin/dashboard">Dashboard</a><a href="/map">Map</a><a href="/map3d">3D Map</a><button id="logout">Logout</button></nav>
+        <nav id="app-nav" class="app-nav" aria-label="Primary"><a href="/">View site</a><a href="/admin/dashboard">Dashboard</a><a href="/map">Map</a><a href="/map3d">3D Map</a></nav><button id="logout">Logout</button>
       </div>
     </header>
     <div class="app-body">
-      <aside class="admin-sidebar">
+      <aside class="admin-sidebar" data-shell-sidebar>
         <h2>Admin</h2>
-        <nav class="side-nav">
+        <nav class="side-nav" id="side-nav">
           <a href="/admin/dashboard">Dashboard</a>
           <a href="/admin/users">Users</a>
           <a href="/admin/campus">Campus</a>
@@ -34,6 +34,7 @@
           <a href="/admin/settings">Settings</a>
           <a href="/admin/system-health">System health</a>
         </nav>
+        <p class="muted"><a href="/">View site</a></p>
       </aside>
       <main class="admin-main">
         <p id="msg" class="status"></p>
@@ -52,10 +53,10 @@
             <button id="fNext" disabled>Next</button>
             <span id="fMeta" class="muted"></span>
           </div>
-          <table id="markersTable">
+          <div class="table-wrap"><table id="markersTable">
             <thead><tr><th>Title</th><th>Category</th><th>Owner</th><th>Coordinates</th><th>Created</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody></tbody>
-          </table>
+          </table></div>
         </div>
         <div class="card">
           <h3 style="margin-top:0">Edit marker</h3>
@@ -79,6 +80,7 @@
     function show(t, cls='status'){ msg.textContent=t; msg.className=cls; }
     let offset = 0, limit = 50, filters = {};
     async function init(){
+      try { const shell = await IIUC.renderShell({ requireAuth: true, roles: ['admin'] }); if (shell?.redirected || shell?.denied) return; } catch (_) {}
       try{
         const me = await api('/api/v1/auth/me');
         $('#session').textContent = `${me.data.user.display_name || me.data.user.email} (${me.data.user.role})`;
@@ -142,13 +144,14 @@
         btn.onclick = async ()=>{
           const tr = btn.closest('tr'); const id = tr.dataset.id;
           const toActive = btn.textContent.startsWith('Activate');
+          if (!toActive && !(await IIUC.confirmAction(`Deactivate ${tr.querySelector('td b')?.textContent || 'this marker'}?`, 'Deactivate'))) return;
           try{
             if (toActive){
               await api(`/api/v1/admin/markers/${id}`,{method:'PATCH',body:JSON.stringify({isActive:true})});
             } else {
               await api(`/api/v1/admin/markers/${id}`,{method:'DELETE'});
             }
-            await loadMarkers(); show(`Marker ${toActive?'activated':'deactivated'}.`,'status ok');
+            await loadMarkers(); show(`Marker ${toActive?'activated':'deactivated'}.`,'status ok'); IIUC.toast(`Marker ${toActive?'activated':'deactivated'}.`, 'success');
           } catch(e){ show(e.message,'status error'); }
         };
       });
@@ -166,7 +169,7 @@
         };
         const id = fd.get('id');
         await api(`/api/v1/admin/markers/${id}`,{method:'PATCH',body:JSON.stringify(body)});
-        $('#editReset').click(); await loadMarkers(); show('Marker updated.','status ok');
+        $('#editReset').click(); await loadMarkers(); show('Marker updated.','status ok'); IIUC.toast('Marker updated.', 'success');
       } catch(err){ show(err.message,'status error'); }
     };
     $('#editReset').onclick = ()=>$('#editForm').reset();

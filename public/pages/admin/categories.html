@@ -17,13 +17,13 @@
       <h1>Admin &middot; Categories</h1>
       <div class="admin-session" id="session">checking&hellip;</div>
       <div class="admin-actions">
-        <nav class="row"><a href="/">View site</a><a href="/admin/dashboard">Dashboard</a><a href="/map">Map</a><a href="/map3d">3D Map</a><button id="logout">Logout</button></nav>
+        <nav id="app-nav" class="app-nav" aria-label="Primary"><a href="/">View site</a><a href="/admin/dashboard">Dashboard</a><a href="/map">Map</a><a href="/map3d">3D Map</a></nav><button id="logout">Logout</button>
       </div>
     </header>
     <div class="app-body">
-      <aside class="admin-sidebar">
+      <aside class="admin-sidebar" data-shell-sidebar>
         <h2>Admin</h2>
-        <nav class="side-nav">
+        <nav class="side-nav" id="side-nav">
           <a href="/admin/dashboard">Dashboard</a>
           <a href="/admin/users">Users</a>
           <a href="/admin/campus">Campus</a>
@@ -34,6 +34,7 @@
           <a href="/admin/settings">Settings</a>
           <a href="/admin/system-health">System health</a>
         </nav>
+        <p class="muted"><a href="/">View site</a></p>
       </aside>
       <main class="admin-main">
         <p id="msg" class="status"></p>
@@ -77,6 +78,7 @@
     function show(t, cls='status'){ msg.textContent=t; msg.className=cls; }
     let pendingDelete = null;
     async function init(){
+      try { const shell = await IIUC.renderShell({ requireAuth: true, roles: ['admin'] }); if (shell?.redirected || shell?.denied) return; } catch (_) {}
       try{
         const me = await api('/api/v1/auth/me');
         $('#session').textContent = `${me.data.user.display_name || me.data.user.email} (${me.data.user.role})`;
@@ -117,7 +119,7 @@
           (async ()=>{
             try{
               await api(`/api/v1/categories/${c.id}`,{method:'PATCH',body:JSON.stringify({name,kind,icon,colour,sortOrder:Number(sortOrder),isActive:c.is_active})});
-              await loadCategories(); show('Category updated.','status ok');
+              await loadCategories(); show('Category updated.','status ok'); IIUC.toast('Category updated.', 'success');
             } catch(e){ show(e.message,'status error'); }
           })();
         };
@@ -125,10 +127,10 @@
       document.querySelectorAll('[data-del]').forEach(btn=>{
         btn.onclick = async ()=>{
           const c = cats.find(x=>x.id==btn.dataset.del);
-          if (!confirm(`${activeText(c)} ${esc(c.name)}?`)) return;
+          if (!(await IIUC.confirmAction(`${activeText(c)} ${c.name}?`, activeText(c)))) return;
           try{
             await api(`/api/v1/categories/${c.id}`,{method:'DELETE'});
-            await loadCategories(); show('Category deactivated.','status ok');
+            await loadCategories(); show('Category deactivated.','status ok'); IIUC.toast('Category deactivated.', 'success');
           } catch(e){
             if (e.status === 409){
               pendingDelete = c.id;
@@ -151,7 +153,7 @@
           name: fd.get('name'), kind: fd.get('kind'), icon: fd.get('icon')||null,
           colour: fd.get('colour')||null, sortOrder: Number(fd.get('sortOrder')||0),
         })});
-        e.target.reset(); await loadCategories(); show('Category created.','status ok');
+        e.target.reset(); await loadCategories(); show('Category created.','status ok'); IIUC.toast('Category created.', 'success');
       } catch(err){ show(err.message,'status error'); }
     };
     $('#filterForm').onsubmit = async (e)=>{ e.preventDefault(); await loadCategories(); };
@@ -163,7 +165,7 @@
         const fd = new FormData(e.target);
         await api(`/api/v1/categories/${pendingDelete}`,{method:'DELETE'});
         $('#reassignBox').classList.add('hidden'); pendingDelete = null;
-        await loadCategories(); show('Items reassigned and category deactivated.','status ok');
+        await loadCategories(); show('Items reassigned and category deactivated.','status ok'); IIUC.toast('Items reassigned and category deactivated.', 'success');
       } catch(err){ show(err.message,'status error'); }
     };
     $('#logout').onclick = async ()=>{ try{ await api('/api/v1/auth/logout',{method:'POST'}); location.href=(window.IIUC&&IIUC.appUrl?IIUC.appUrl('/login'):'/login'); } catch(e){ show(e.message,'status error'); } };

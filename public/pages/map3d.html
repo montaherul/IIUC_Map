@@ -25,6 +25,7 @@
       </div>
 
       <div class="searchbox">
+        <label class="sr-only" for="searchInput">Search buildings and places</label>
         <span aria-hidden="true">⌕</span>
         <input id="searchInput" type="search" placeholder="Search buildings, places..." aria-label="Search campus features" autocomplete="off" />
       </div>
@@ -60,16 +61,16 @@
     <section class="main-column">
       <header class="topbar">
         <div class="crumb">
-          <button class="mobile-menu" id="mobileMenu" aria-label="Open menu">Menu</button>
+          <button class="mobile-menu" id="mobileMenu" aria-label="Open menu" aria-expanded="false" aria-controls="rail">Menu</button>
           <a href="/">IIUC</a><span class="sep">/</span><strong>Campus explorer</strong>
         </div>
         <nav id="app-nav" class="app-nav" aria-label="Primary"></nav>
         <div class="top-actions">
-          <span class="status-tag"><i class="status-dot" id="statusDot"></i><span id="statusText">Loading...</span></span>
-          <button class="tool-button" id="toggle3d" aria-pressed="false">3D view</button>
-          <button class="tool-button" id="fitCampus">Campus</button>
-          <button class="tool-button" id="locateMe">Locate</button>
-          <a class="tool-button" href="/map">Live map</a>
+          <span class="status-tag" aria-live="polite"><i class="status-dot" id="statusDot"></i><span id="statusText">Loading...</span></span>
+          <button class="tool-button button secondary" id="toggle3d" aria-pressed="false">3D view</button>
+          <button class="tool-button button secondary" id="fitCampus">Campus</button>
+          <button class="tool-button button secondary" id="locateMe">Locate</button>
+          <a class="tool-button button secondary" href="/map">Back to live map</a>
         </div>
       </header>
 
@@ -92,7 +93,7 @@
           <div class="map-hint" id="countHint">Loading campus data...</div>
         </div>
         <div id="mapNotice" class="notice-bar" hidden></div>
-        <div id="mapLoading" class="loading"><span class="spinner" aria-hidden="true"></span><span>Loading campus map...</span></div>
+        <div id="mapLoading" class="loading" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span><span>Loading campus map...</span></div>
         <aside class="details-card" id="detailsCard">
           <div class="details-top">
             <div class="detail-icon" id="detailIcon">B</div>
@@ -349,7 +350,7 @@
         state.is3d = !!enabled;
         var btn = $('toggle3d');
         btn.textContent = state.is3d ? '2D view' : '3D view';
-        btn.className = 'tool-button' + (state.is3d ? ' active' : '');
+        btn.className = 'tool-button button secondary' + (state.is3d ? ' active' : '');
         btn.setAttribute('aria-pressed', String(state.is3d));
         applyFilters();
         state.map.easeTo({ pitch: state.is3d ? 55 : 0, bearing: state.is3d ? state.map.getBearing() : 0, duration: 700 });
@@ -475,7 +476,7 @@
       }
 
       function closeRailOnMobile() {
-        if (window.matchMedia('(max-width: 700px)').matches) $('rail').classList.remove('open');
+        if (window.matchMedia('(max-width: 700px)').matches) { $('rail').classList.remove('open'); $('mobileMenu').setAttribute('aria-expanded', 'false'); }
       }
 
       function bindUi() {
@@ -483,7 +484,7 @@
         $('fitCampus').addEventListener('click', fitCampus);
         $('locateMe').addEventListener('click', locateMe);
         $('closeDetail').addEventListener('click', clearSelection);
-        $('mobileMenu').addEventListener('click', function () { $('rail').classList.toggle('open'); });
+        $('mobileMenu').addEventListener('click', function () { var open = $('rail').classList.toggle('open'); $('mobileMenu').setAttribute('aria-expanded', String(open)); });
         $('tileProvider').addEventListener('change', function (e) { applyProvider(e.target.value); });
         $('searchInput').addEventListener('input', function (e) { state.search = e.target.value || ''; renderList(); });
         Array.prototype.forEach.call(document.querySelectorAll('[data-filter]'), function (btn) {

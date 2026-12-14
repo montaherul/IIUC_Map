@@ -372,10 +372,79 @@
     return socket;
   }
 
+  function toast(message, type) {
+    const kind = ['success', 'error', 'info'].includes(type) ? type : 'info';
+    let stack = $('.toast-stack');
+    if (!stack) {
+      stack = document.createElement('div');
+      stack.className = 'toast-stack';
+      stack.setAttribute('role', 'status');
+      stack.setAttribute('aria-live', 'polite');
+      document.body.appendChild(stack);
+    }
+    const el = document.createElement('div');
+    el.className = `toast toast-${kind}`;
+    el.textContent = String(message ?? '');
+    el.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+    const dismiss = () => el.remove();
+    el.addEventListener('click', dismiss);
+    stack.appendChild(el);
+    setTimeout(dismiss, 4500);
+    return el;
+  }
+
+  function confirmAction(message, confirmLabel) {
+    return new Promise((resolve) => {
+      const previouslyFocused = document.activeElement;
+      const backdrop = document.createElement('div');
+      backdrop.className = 'modal-backdrop';
+      const dialog = document.createElement('div');
+      dialog.className = 'confirm-dialog';
+      dialog.setAttribute('role', 'dialog');
+      dialog.setAttribute('aria-modal', 'true');
+      const text = String(message ?? '');
+      dialog.setAttribute('aria-label', text || 'Please confirm');
+      const p = document.createElement('p');
+      p.textContent = text;
+      const actions = document.createElement('div');
+      actions.className = 'confirm-actions';
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'button';
+      cancelBtn.textContent = 'Cancel';
+      const confirmBtn = document.createElement('button');
+      confirmBtn.type = 'button';
+      confirmBtn.className = 'button danger';
+      confirmBtn.textContent = confirmLabel || 'Confirm';
+      actions.append(cancelBtn, confirmBtn);
+      dialog.append(p, actions);
+      backdrop.appendChild(dialog);
+      let settled = false;
+      const settle = (value) => {
+        if (settled) return;
+        settled = true;
+        document.removeEventListener('keydown', onKeydown, true);
+        backdrop.remove();
+        if (previouslyFocused && previouslyFocused !== document.body && typeof previouslyFocused.focus === 'function') previouslyFocused.focus();
+        resolve(value);
+      };
+      const onKeydown = (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); settle(false); }
+      };
+      cancelBtn.addEventListener('click', () => settle(false));
+      confirmBtn.addEventListener('click', () => settle(true));
+      backdrop.addEventListener('click', (e) => { if (e.target === backdrop) settle(false); });
+      document.addEventListener('keydown', onKeydown, true);
+      document.body.appendChild(backdrop);
+      confirmBtn.focus();
+    });
+  }
+
   window.IIUC = {
     $, $$, esc, api, apiUrl, appUrl, routePath, basePath: BASE_PATH,
     isCrossOriginApi, socketUrl, formObject, setNotice, noticeHtml,
     setLoading, loadConfig, loadSession, renderShell, roleHome, navItems, navGroups, logout, connectSocket, state,
+    toast, confirmAction,
   };
   window.api = api; window.$ = $; window.esc = esc; // compatibility for existing pages
 })();

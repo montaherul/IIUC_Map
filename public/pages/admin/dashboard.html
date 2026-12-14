@@ -17,13 +17,13 @@
       <h1>Admin &middot; Dashboard</h1>
       <div class="admin-session" id="session">checking&hellip;</div>
       <div class="admin-actions">
-        <nav class="row"><a href="/">View site</a><a href="/admin/dashboard">Dashboard</a><a href="/map">Map</a><a href="/map3d">3D Map</a><button id="logout">Logout</button></nav>
+        <nav id="app-nav" class="app-nav" aria-label="Primary"><a href="/">View site</a><a href="/admin/dashboard">Dashboard</a><a href="/map">Map</a><a href="/map3d">3D Map</a></nav><button id="logout">Logout</button>
       </div>
     </header>
     <div class="app-body">
-      <aside class="admin-sidebar">
+      <aside class="admin-sidebar" data-shell-sidebar>
         <h2>Admin</h2>
-        <nav class="side-nav">
+        <nav class="side-nav" id="side-nav">
           <a href="/admin/dashboard" aria-current="page">Dashboard</a>
           <a href="/admin/users">Users</a>
           <a href="/admin/campus">Campus</a>
@@ -34,6 +34,7 @@
           <a href="/admin/settings">Settings</a>
           <a href="/admin/system-health">System health</a>
         </nav>
+        <p class="muted"><a href="/">View site</a></p>
       </aside>
       <main class="admin-main">
         <p id="msg" class="status"></p>
@@ -60,6 +61,7 @@
       return `<div class="stat" id="${id}"><span class="value">${esc(value)}</span><span class="label">${esc(label)}</span>${sub?`<span class="sub">${esc(sub)}</span>`:''}</div>`;
     }
     async function init(){
+      try { const shell = await IIUC.renderShell({ requireAuth: true, roles: ['admin'] }); if (shell?.redirected || shell?.denied) return; } catch (_) {}
       try{
         const me = await api('/api/v1/auth/me');
         $('#session').textContent = `${me.data.user.display_name || me.data.user.email} (${me.data.user.role})`;
@@ -68,6 +70,7 @@
         const s = d.data.stats;
         $('#stats').innerHTML = [
           statCard('statUsers','Users',s.users),
+          statCard('statPending','Pending approvals',s.pendingUsers ?? 0),
           statCard('statActive','Active users',s.activeUsers),
           statCard('statCampus','Campus locations',s.campusLocations),
           statCard('statMarkers','Markers',s.markers),
@@ -77,6 +80,10 @@
           statCard('statCategories','Categories',s.categories),
           statCard('statSockets','Socket clients',s.socketClients),
         ].join('');
+        if (s.pendingUsers > 0) {
+          msg.innerHTML = `<b>${s.pendingUsers} user(s) awaiting approval.</b> Open <a href="/admin/users">Users</a> and set the Approval filter to Pending.`;
+          msg.className = 'notice warn';
+        }
         const roleBox = $('#usersByRole');
         roleBox.innerHTML = (s.usersByRole||[]).map(r=>`<div class="row" style="justify-content:space-between"><span>${esc(r.role)}</span><span class="badge">${r.count}</span></div>`).join('') || '<span class="muted">No role data.</span>';
         const a = await api('/api/v1/audit?limit=10');

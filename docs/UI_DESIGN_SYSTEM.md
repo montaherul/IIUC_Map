@@ -249,28 +249,50 @@ list below is what renders today, in group order:
   align the 700/900/960 breakpoints into the shell system.
 - Until then, do not add new one-off breakpoints to pages.
 
-## 8. Phase status (honest)
+## 8. Phase status (honest, updated 2026-12-15)
 
 - [x] **Phase 0** — this document.
-- [~] **Phase 1** — mostly done in commit `1750881`: single merged CSS
-  (`app.css` canonical, `atlas.css` empty stub), Google Fonts (Inter +
-  Space Grotesk) on every page, duplicate "Admin" nav item fixed. Remaining,
-  in progress: removing the `<style>` blocks/inline styles from
-  `map.html`/`map3d.html`/`dashboard.html`, and raising type sizes to §3.
-- [~] **Phase 2** — shell partial: `renderShell` exists and fills topbar +
-  sidebar nav, but the topbar currently repeats the nav links; grouped
-  sidebar, mobile drawer, and bottom nav are not done.
-- [ ] **Phase 3** — map workspace not done: 2D map is still a stacked
-  filter card over the map with inline styles.
-- [~] **Phase 4** — 3D partial: fullscreen rail/details/mobile-drawer
-  experience exists in `map3d.html`, but it lives in page-inline CSS rather
-  than the shared theme/components.
-- [~] **Phase 5** — user dashboard is a real page at `/dashboard`; profile,
-  settings, and live-location are still stubs whose routes serve the map.
-- [~] **Phase 6** — admin partial: normalized headers + admin sidebar and
-  server guards on all 9 pages, but no `renderShell` adoption, duplicated
-  per-page session checks, and native `confirm()` instead of a modal.
-- [ ] **Phase 7** — pending / not started.
+- [x] **Phase 1** — single merged CSS (`app.css` canonical, `atlas.css`
+  empty stub), Google Fonts (Inter + Space Grotesk) on every page,
+  duplicate "Admin" nav item fixed, typography raised to §3 (base 15px,
+  nav/sidebar 14px, 12px floor except badges), and all page `<style>`
+  blocks moved into `app.css` (no `<style>` remains in `public/pages/`).
+  Residual: some pre-existing hex literals remain inside the 3D-map CSS
+  gradients/dots where no token exists; category-dot inline `style=`
+  backgrounds in `map3d.html` are data-driven.
+- [x] **Phase 2** — `renderShell` public/app variants: app topbar = brand +
+  status badges + user chip (no repeated link list), grouped sidebar
+  (Main/Account, Admin group for admins, exactly one `/admin/dashboard`),
+  mobile drawer (menu button, overlay, Esc, focus restore) and bottom
+  nav. Admin pages adopted the shell in Phase 6.
+- [x] **Phase 3** — map workspace: full-height layout, shell sidebar +
+  campus panel (search/filters/layers/legend/lists/marker form),
+  persistent live-sharing bar with state badge, full-bleed Leaflet map
+  with floating tile controls, mobile bottom sheet (peek/half/full).
+  All pre-existing JS ids preserved.
+- [x] **Phase 4** — 3D map aligned as the documented fullscreen variant:
+  shared tokens/components in the topbar/rail, ≥12px type (badge
+  exceptions), 40px mobile tap targets, aria-expanded drawer, loading
+  status semantics. MapLibre behavior unchanged.
+- [x] **Phase 5** — real pages: landing/auth existed; user dashboard real;
+  profile (read-only `me` data — no profile-update API exists), settings
+  (account + sharing state, real prefs save only while sharing, stop),
+  and live-location (full sharing controls mirroring the map) now serve
+  at `/profile`, `/settings`, `/live-location` in Node, Rust, Vercel.
+- [x] **Phase 6** — all 9 admin pages on the shell (`renderShell` app
+  variant, grouped sidebar replaces hardcoded nav), toasts on mutations,
+  modal confirms for destructive actions (delete/disable/reject),
+  contained sticky-header tables, pending-approvals stat + alert on the
+  admin dashboard. Native `prompt()` still used for reject reason and
+  category edit fields.
+- [~] **Phase 7** — code-level QA done 2026-12-15 (JS syntax on all
+  pages, `npm test` 17/17, `npm run lint`, all routes 200/guards live,
+  admin/student/location e2e flows pass). **Screenshots were not taken**
+  (no browser automation in this environment) — visual verification at
+  1440/1024/768/390 by a human is still required before calling the UI
+  signed-off. Known gaps: no profile-edit API (read-only by design),
+  member-since not in `/auth/me` payload, 3D CSS residual hex literals,
+  native `prompt()` in two admin flows.
 
 ## 9. Baseline
 
