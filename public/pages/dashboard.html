@@ -47,7 +47,7 @@
       </div>
     </div>
     <div id="sideUser" class="muted" style="font-size:14px">Loading...</div>
-    <nav id="sideNav">
+    <nav id="side-nav" aria-label="User">
       <a href="/dashboard" class="active">Dashboard</a>
       <a href="/map">Full Map</a>
       <a href="/map3d">3D Map</a>
@@ -113,6 +113,8 @@
       <div id="map"></div>
       <div id="notice" class="muted" style="margin-top:10px;font-size:13px"></div>
     </div>
+
+    <footer class="app-footer" style="margin-top:16px"><span>&copy; <span data-app-name>IIUC Live Campus Map</span></span><span>Base map data &copy; OpenStreetMap contributors.</span></footer>
   </main>
 </div>
 
@@ -137,8 +139,11 @@
 
   let me;
   try {
-    // IIUC.loadSession() resolves to the user object (or null), not the raw envelope.
-    me = await IIUC.loadSession();
+    // renderShell builds the role-aware sidebar (no admin links for normal
+    // users) and redirects anonymous visitors to /login.
+    const shell = await IIUC.renderShell({ requireAuth: true });
+    if (shell?.redirected) return;
+    me = shell?.user || await IIUC.loadSession();
     if (!me) { location.href = IIUC.appUrl('/login'); return; }
     if (me.role === 'admin') { location.href = IIUC.appUrl('/admin/dashboard'); return; }
   } catch (e) {

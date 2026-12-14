@@ -66,7 +66,7 @@
   <script src="js/config.js"></script><script src="js/app.js"></script>
   <script>
     (async () => {
-      const shell = await IIUC.renderShell({ publicOnly: true });
+      const shell = await IIUC.renderShell();
       if (shell?.redirected) return;
       if (shell?.config?.registrationEnabled === false) $('#registerCta')?.remove();
       const status = $('#previewStatus'), list = $('#previewList'), empty = $('#previewEmpty');

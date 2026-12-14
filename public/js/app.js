@@ -122,14 +122,13 @@
       return publicItems;
     }
     const items = [
-      { href: roleHome(user), label: user.role === 'admin' ? 'Admin' : 'Dashboard' },
+      { href: roleHome(user), label: user.role === 'admin' ? 'Admin Dashboard' : 'Dashboard' },
       { href: '/map', label: 'Map' },
       { href: '/map3d', label: '3D Map' },
       { href: '/live-location', label: 'Live Location' },
       { href: '/profile', label: 'Profile' },
       { href: '/settings', label: 'Settings' },
     ];
-    if (user.role === 'admin') items.splice(1, 0, { href: '/admin/dashboard', label: 'Admin' });
     return items;
   }
 
@@ -186,7 +185,7 @@
       nav.querySelector('[data-logout]')?.addEventListener('click', logout);
     }
 
-    const side = $('#side-nav');
+    const side = $('#side-nav') || $('#sideNav');
     if (side && state.user) {
       const items = navItems(state.user, cfg);
       const current = here;
@@ -201,6 +200,16 @@
         if (href.startsWith(BASE_PATH + '/') || href === BASE_PATH) return;
         a.setAttribute('href', appUrl(href));
       });
+    }
+
+    // Every page gets the standard footer unless it already has one
+    // (admin pages use .admin-footer; the fullscreen 3D explorer uses
+    // its rail footer inside .app-frame instead).
+    if (!document.querySelector('footer') && !document.querySelector('.app-frame')) {
+      const footer = document.createElement('footer');
+      footer.className = 'app-footer';
+      footer.innerHTML = `<span>&copy; <span data-app-name>${esc(cfg.appName)}</span></span><span>Base map data &copy; OpenStreetMap contributors.</span>`;
+      document.body.appendChild(footer);
     }
 
     updateBadges();
