@@ -11,7 +11,12 @@
  *
  * GitHub Pages: static hosting only (no Node/SQLite/Socket.IO backend). The UI
  * is deployed as a project site; basePath is auto-detected so navigation/assets
- * work under /<repo>/. Point apiBaseUrl at a running API host for live data.
+ * work under /<repo>/ — including custom domains (e.g.
+ * https://montaherulislam.me/IIUC_Map/public/pages/index.html), where the
+ * hostname is not github.io but the path contains /public/pages/. apiBaseUrl
+ * is then derived as the sibling public/ prefix so the bundled static map
+ * JSON (public/api/v1/map/*.json) resolves. Point apiBaseUrl at a running
+ * API host (meta iiuc-api-base) for live data instead.
  */
 (function () {
   if (window.IIUC_RUNTIME_CONFIG) return;
@@ -22,16 +27,29 @@
   function detectBasePath() {
     const explicit = meta('iiuc-base-path');
     if (explicit) return explicit.replace(/\/$/, '');
+    // Project-site snapshot (github.io or a custom domain such as
+    // montaherulislam.me): pages live under <prefix>/public/pages/, so the
+    // app base is everything up to and including /public/pages. This makes
+    // appUrl('/map') -> <prefix>/public/pages/map (extensionless file) and
+    // applyBasePath() prefix every root-relative link correctly.
+    const path = location.pathname || '';
+    const pagesIdx = path.indexOf('/public/pages/');
+    if (pagesIdx >= 0) return path.slice(0, pagesIdx + '/public/pages'.length);
     if (location.hostname.endsWith('github.io')) {
-      const parts = location.pathname.split('/').filter(Boolean);
+      const parts = path.split('/').filter(Boolean);
       return parts.length ? '/' + parts[0] : '';
     }
     return '';
   }
   const basePath = detectBasePath();
   window.IIUC_BASE_PATH = basePath;
+  // Bundled static API JSON sits next to pages/ under public/api/..., so the
+  // API base is the parent of the pages base (unless explicitly configured).
+  const derivedApiBase = !meta('iiuc-api-base') && basePath.endsWith('/public/pages')
+    ? basePath.slice(0, -'/pages'.length)
+    : '';
   window.IIUC_RUNTIME_CONFIG = {
-    apiBaseUrl: meta('iiuc-api-base'),
+    apiBaseUrl: meta('iiuc-api-base') || derivedApiBase,
     socketUrl: meta('iiuc-socket-url'),
     basePath,
   };
