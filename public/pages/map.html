@@ -37,8 +37,8 @@
                 <label class="check-label"><input type="checkbox" id="verifiedOnly" /> Verified only</label>
               </div>
             </div>
-            <div class="panel-section" id="layersSection">
-              <h3>Layers</h3>
+            <details class="panel-section" id="layersSection">
+              <summary>Layers &amp; base map</summary>
               <div class="layer-toggles" aria-label="Campus layer toggles">
                 <label><input type="checkbox" id="layerBuildings" checked /> Buildings</label>
                 <label><input type="checkbox" id="layerRoads" checked /> Roads</label>
@@ -46,8 +46,7 @@
                 <label><input type="checkbox" id="layerMarkers" checked /> Markers</label>
                 <label><input type="checkbox" id="layerLive" checked /> Live users</label>
               </div>
-              <details class="map-legend" id="mapLegend" aria-label="Map legend">
-                <summary>Legend</summary>
+              <div class="map-legend" id="mapLegend" aria-label="Map legend">
                 <div class="legend-items">
                   <span class="legend-item"><span class="legend-swatch swatch-building"></span>Building</span>
                   <span class="legend-item"><span class="legend-swatch swatch-poi"></span>POI</span>
@@ -56,7 +55,7 @@
                   <span class="legend-item"><span class="legend-swatch swatch-marker"></span>Marker</span>
                   <span class="legend-item"><span class="legend-swatch swatch-live"></span>Live user</span>
                 </div>
-              </details>
+              </div>
               <div class="tile-control tile-control--panel" aria-label="Base map settings">
                 <label for="tileProvider">Base map</label>
                 <select id="tileProvider" aria-label="Base map provider"></select>
@@ -65,17 +64,21 @@
                 <span id="tileStatus" class="tile-status" role="status" aria-live="polite"></span>
               </div>
               <button id="fitCampus" type="button" class="secondary" title="Fit the map to seeded IIUC campus data">Fit campus</button>
-            </div>
+            </details>
             <div class="panel-section">
               <h3>Places</h3>
-              <p class="muted panel-favrecent-note">Places you save or open will show up here.</p>
-              <h4>Favourites</h4><div id="favList" class="list"></div>
-              <h4>Recent</h4><div id="recentList" class="list"></div>
+              <div id="favSection" hidden>
+                <h4>Favourites</h4><div id="favList" class="list"></div>
+              </div>
+              <div id="recentSection" hidden>
+                <h4>Recent</h4><div id="recentList" class="list"></div>
+              </div>
               <div id="campusCount" class="status">Loading places…</div><div id="campusList" class="list"></div>
             </div>
             <div class="panel-section">
-              <h3>Markers</h3><div id="markerCount" class="status">Loading markers…</div><div id="markerList" class="list"></div>
+              <h3>Markers</h3>
               <div id="markerFormWrap" hidden>
+                <div id="markerCount" class="status">Loading markers…</div><div id="markerList" class="list"></div>
                 <h4>Add a marker</h4>
                 <form id="markerForm" class="marker-form">
                   <label>Marker title <input name="title" placeholder="Marker title" required /></label>
@@ -87,9 +90,6 @@
                 </form>
               </div>
             </div>
-            <div class="panel-section">
-              <h3>Live now</h3><div id="liveList" class="list"></div>
-            </div>
           </div>
         </section>
         <div class="map-wrap" id="mapWrap">
@@ -97,9 +97,8 @@
           <form class="map-searchbar" id="mapSearchForm" role="search">
             <label class="sr-only" for="q">Search campus places</label>
             <input id="q" placeholder="Search campus/markers" aria-label="Search campus places" />
-            <button id="refresh" class="primary" type="button">Apply</button>
+            <button id="searchClearBtn" class="secondary" type="button" aria-label="Clear search" hidden>&times;</button>
             <button id="myLoc" class="secondary" type="button">My location</button>
-            <button id="clearFilters" class="secondary" type="button">Clear</button>
           </form>
           <div id="mapChips" class="map-chips-row" role="group" aria-label="Filter places by category">
             <button type="button" class="map-chip active" data-student-cat="" aria-pressed="true">All</button>
@@ -112,8 +111,7 @@
           </div>
           <div class="map-floating-controls" aria-label="Map tools">
             <button id="placesBtn" class="secondary" type="button" aria-expanded="false" aria-controls="mapPanel">Places</button>
-            <button id="layersBtn" class="secondary" type="button" aria-expanded="false" aria-controls="layersSection">Layers</button>
-            <button id="shareToggleBtn" class="secondary" type="button" aria-expanded="false" aria-controls="sharingSheet">Share location <span id="locStateBadge" class="badge warn">Sharing: off</span></button>
+            <button id="shareToggleBtn" class="secondary" type="button" aria-expanded="false" aria-controls="sharingSheet">Share location <span id="locStateBadge" class="badge warn badge--dot" aria-hidden="true"></span></button>
             <button id="addMarkerBtn" class="secondary" type="button" aria-expanded="false" aria-controls="markerFormWrap" aria-pressed="false">Add marker</button>
           </div>
           <section id="sharingSheet" class="sharing-sheet live-sharing-bar" aria-label="Location sharing" hidden>
@@ -149,6 +147,9 @@
               <span id="geo" class="status">Location is off.</span>
             </div>
             <p class="muted live-sharing-note">Sharing is opt-in. It ends when you stop it or when the time you chose runs out.</p>
+            <div class="sharing-live-now">
+              <h3>Live now</h3><div id="liveList" class="list"></div>
+            </div>
           </section>
           <aside id="placeDetail" class="place-detail" hidden aria-label="Place details">
             <div class="place-detail-head">
@@ -170,7 +171,6 @@
           </aside>
           <p id="msg" class="status"></p>
         </div>
-        <p class="muted map-legal-note">Base map: selectable OpenStreetMap-derived providers; &copy; OpenStreetMap contributors (<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">copyright and licence</a>). Attribution is shown on the map and changes with the selected provider. Campus building, road, and facility data: &copy; OpenStreetMap contributors, licensed under the <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database License (ODbL) 1.0</a>. Browser geolocation requires user permission and a secure connection (HTTPS) or localhost. Admin role does not bypass location privacy by default.</p>
       </div>
     </div>
     <footer class="app-footer"><span>&copy; <span data-app-name>IIUC Live Campus Map</span></span><span>Base map data &copy; OpenStreetMap contributors.</span></footer>
@@ -195,7 +195,7 @@
 
     const map = L.map('map', {
       minZoom: 5,
-    }).setView(CAMPUS_CENTER, 16);
+    }).setView(CAMPUS_CENTER, 17);
 
     // -----------------------------------------------------------------------
     // Base tiles: configurable providers, Referer-safe requests, no prefetch,
@@ -558,7 +558,16 @@
     const liveLayer = L.layerGroup().addTo(map);
     const liveMarkers = new Map();
     const msg = $('#msg');
-    function show(t, cls) { cls = cls || 'status'; msg.textContent = t; msg.className = cls; }
+    let msgTimer = null;
+    function show(t, cls) {
+      cls = cls || 'status';
+      if (msgTimer) clearTimeout(msgTimer);
+      msg.textContent = t; msg.className = cls;
+      // Info/success messages auto-clear after 3s; errors stay until replaced.
+      if (!String(cls).includes('error')) {
+        msgTimer = setTimeout(() => { if (msg.textContent === t) msg.textContent = ''; }, 3000);
+      }
+    }
 
     function num(v) {
       if (v == null || v === '') return null;
@@ -788,7 +797,6 @@
     });
 
     let campusDataBounds = null;
-    let campusAutoFitted = false;
     // Category chips filter ('' = All); persists across loadAll re-renders.
     // Curated items carry the student category as `_studentCategory`
     // (places.js curate(); `category` is mirrored to the same value).
@@ -796,13 +804,74 @@
     function studentCategoryOf(item) {
       return (item && (item._studentCategory || item.category)) || '';
     }
+    // Directory pins: small labelled-by-category dots shown only at campus
+    // zoom (>=16). Polygons/geojson layers above are unchanged.
+    const CAT_COLORS = {
+      'Academic buildings': '#5b8def',
+      'Library & study': '#9b7ed9',
+      'Worship & landmarks': '#d9a441',
+      'Admin & services': '#5aa9a0',
+      'Food & shops': '#d97b5b',
+      'Halls & residence': '#7aa95c',
+      'Sports & outdoors': '#4fae8a',
+      'Roads & getting around': '#8a8f98',
+    };
+    const CAT_COLOR_FALLBACK = '#6b7a90';
+    const directoryPinsLayer = L.layerGroup();
+    function renderDirectoryPins(directoryItems) {
+      directoryPinsLayer.clearLayers();
+      (directoryItems || []).forEach((item) => {
+        const ll = typeof itemLatLng === 'function' ? itemLatLng(item) : null;
+        if (!ll) return;
+        const cat = studentCategoryOf(item);
+        const pin = L.circleMarker(ll, {
+          radius: 5,
+          color: '#ffffff',
+          weight: 2,
+          fillColor: CAT_COLORS[cat] || CAT_COLOR_FALLBACK,
+          fillOpacity: 0.95,
+          pane: 'campusPointsPane',
+          bubblingMouseEvents: false,
+        });
+        const name = (item && (item._displayName || item.name || item.title)) || 'Place';
+        if (typeof pin.bindTooltip === 'function') pin.bindTooltip(esc(name), { direction: 'top', sticky: true, opacity: 0.95, className: 'campus-tip' });
+        pin.on('click', () => {
+          if (typeof showPlaceDetail !== 'function') return;
+          showPlaceDetail({
+            title: name,
+            category: cat || (item && (item.category_name || item.category)) || 'Uncategorized',
+            description: (item && item.description) || '',
+            latitude: ll[0],
+            longitude: ll[1],
+          });
+        });
+        pin.addTo(directoryPinsLayer);
+      });
+    }
+    function syncDirectoryPins() {
+      if (map.getZoom() >= 16) {
+        if (!map.hasLayer(directoryPinsLayer)) directoryPinsLayer.addTo(map);
+      } else if (map.hasLayer(directoryPinsLayer)) {
+        map.removeLayer(directoryPinsLayer);
+      }
+    }
+    map.on('zoomend', syncDirectoryPins);
     function renderCampusDirectoryList(directoryItems) {
       const listEl = document.getElementById('campusList');
       const countEl = document.getElementById('campusCount');
       if (!listEl) return;
       renderFavRecent();
+      const savedNames = new Set(
+        [...getFavouritePlaces(), ...getRecentPlaces()]
+          .map((p) => String((p && p.name) || '').trim().toLowerCase())
+          .filter(Boolean)
+      );
       const visible = (directoryItems || [])
         .map((i, idx) => ({ i, idx }))
+        .filter(({ i }) => {
+          const n = String(i._displayName || i.name || i.title || '').trim().toLowerCase();
+          return !savedNames.has(n);
+        })
         .filter(({ i }) => !studentCatFilter || studentCategoryOf(i) === studentCatFilter);
       if (!visible.length) {
         if (countEl) countEl.textContent = 'No places match.';
@@ -823,12 +892,10 @@
       map.fitBounds(bounds.pad(0.06), Object.assign({ maxZoom: 18, padding: [18, 18] }, opts || {}));
     }
 
-    function maybeAutoFit(bounds, updateStored) {
+    // No auto-fit on first load: the initial setView(CAMPUS_CENTER, 17) is the
+    // tighter campus framing. Bounds are still stored so "Fit campus" works.
+    function storeCampusBounds(bounds, updateStored) {
       if (updateStored && bounds && bounds.isValid()) campusDataBounds = bounds;
-      if (campusAutoFitted) return;
-      if (!campusDataBounds || !campusDataBounds.isValid()) return;
-      campusAutoFitted = true;
-      fitCampus({ animate: false });
     }
 
     $('#fitCampus').addEventListener('click', () => fitCampus({ animate: true }));
@@ -937,6 +1004,8 @@
         ? window.IIUCPlaces.curate(items)
         : items;
       campusDirectoryItems = directoryItems;
+      renderDirectoryPins(directoryItems);
+      syncDirectoryPins();
       const rendered = renderCampus(items);
 
       if (!hasFilters) campusHasData = items.length > 0;
@@ -958,7 +1027,7 @@
         renderCampusDirectoryList(directoryItems);
       }
 
-      maybeAutoFit(rendered.bounds, !hasFilters);
+      storeCampusBounds(rendered.bounds, !hasFilters);
       return { items, directoryItems, points: rendered.points, counts: rendered.counts, bounds: rendered.bounds };
     }
 
@@ -998,7 +1067,7 @@
       applyLayerToggles();
       if (errors.length) show(errors.join(' | '), 'status error');
       else if (!campus.items.length) show('Campus data not seeded yet.', 'status');
-      else show('Campus places and markers loaded.', 'status ok');
+      else { if (msgTimer) clearTimeout(msgTimer); msg.textContent = ''; msg.className = 'status'; }
     }
 
     function renderLive(items) {
@@ -1019,7 +1088,11 @@
       if (!select) return;
       try {
         const d = await api('/api/v1/location/audience-candidates');
-        const items = (d && d.data && d.data.items) || [];
+        const items = ((d && d.data && d.data.items) || []).filter((u) => (
+          u
+          && !/example\.test|iiuc\.local/i.test(String(u.email || ''))
+          && !['Dashboard Test', 'User One', 'User Two'].includes(String(u.display_name || ''))
+        ));
         select.innerHTML = items.map((u) => `<option value="${esc(u.id)}">${esc(u.display_name)} (${esc(u.role)})</option>`).join('')
           || '<option value="" disabled>No other approved users yet</option>';
       } catch (e) {
@@ -1041,6 +1114,7 @@
     function setLocStateBadge(state) {
       const badge = document.getElementById('locStateBadge');
       const sharingState = state === 'on' ? 'sharing' : (state === 'paused' ? 'paused' : 'off');
+      let stateSentence = '';
       if (badge) {
         if (window.IIUCSharing) {
           const synthPrefs = sharingState === 'sharing'
@@ -1049,12 +1123,15 @@
               ? { is_sharing: false, paused: true, audience: 'selected' }
               : { is_sharing: false, audience: 'none' });
           const info = IIUCSharing.stateInfo(synthPrefs, window.IIUC && IIUC.humanTime);
-          badge.textContent = info.badgeText;
-          badge.className = info.badgeClass;
-        } else if (state === 'on') { badge.textContent = 'Sharing: on'; badge.className = 'badge ok'; }
-        else if (state === 'paused') { badge.textContent = 'Sharing: paused'; badge.className = 'badge warn'; }
-        else { badge.textContent = 'Sharing: off'; badge.className = 'badge warn'; }
+          badge.textContent = '';
+          badge.className = `${info.badgeClass} badge--dot`;
+          stateSentence = info.sentence || '';
+        } else if (state === 'on') { badge.textContent = ''; badge.className = 'badge ok badge--dot'; stateSentence = 'Selected people can see you'; }
+        else if (state === 'paused') { badge.textContent = ''; badge.className = 'badge warn badge--dot'; stateSentence = 'Paused — nobody can see you right now'; }
+        else { badge.textContent = ''; badge.className = 'badge warn badge--dot'; stateSentence = 'Only you can see your location'; }
       }
+      const shareToggleEl = document.getElementById('shareToggleBtn');
+      if (shareToggleEl && stateSentence) shareToggleEl.setAttribute('aria-label', `Share location: ${stateSentence}`);
       // Enable/disable sharing buttons by state (existing handlers still
       // toggle Pause/Resume visibility; disabled complements that):
       // off -> Start only; on -> Pause+Stop; paused -> Resume+Stop.
@@ -1105,9 +1182,8 @@
     }
 
     $('#markerForm').onsubmit = async (e)=>{ e.preventDefault(); try{ const fd=new FormData(e.target); await api('/api/v1/markers',{method:'POST',body:JSON.stringify({title:fd.get('title'),description:fd.get('description'),categoryId:fd.get('categoryId')||null,latitude:fd.get('latitude'),longitude:fd.get('longitude')})}); e.target.reset(); show('Marker created.','status ok'); loadAll(); } catch(err){ show(err.message,'status error'); } };
-    $('#refresh').onclick = ()=>{ openPanel(); loadAll().catch(e=>show(e.message,'status error')); };
-    $('#clearFilters').onclick = ()=>{ $('#q').value=''; $('#campusCategory').value=''; $('#markerCategory').value=''; $('#verifiedOnly').checked=false; loadAll().catch(e=>show(e.message,'status error')); };
-    // #q Enter is handled by the search form submit handler (mapSearchForm below).
+    // #q Enter is handled by the search form submit handler (mapSearchForm below);
+    // input-driven reload + the × clear button are wired there too.
     ['#campusCategory','#markerCategory','#verifiedOnly'].forEach(sel=>$(sel).addEventListener('change', ()=>{ loadAll().catch(err=>show(err.message,'status error')); }));
     $('#logout').onclick = async ()=>{ try{ await api('/api/v1/auth/logout',{method:'POST'}); location.href=(window.IIUC&&IIUC.appUrl?IIUC.appUrl('/login'):'/login'); } catch(e){ show(e.message,'status error'); } };
 
@@ -1269,8 +1345,6 @@
 
     const placesBtn = document.getElementById('placesBtn');
     const panelCloseBtn = document.getElementById('panelCloseBtn');
-    const layersBtn = document.getElementById('layersBtn');
-    const layersSectionEl = document.getElementById('layersSection');
     const shareToggleBtn = document.getElementById('shareToggleBtn');
     const sharingSheetEl = document.getElementById('sharingSheet');
     const sharingCloseBtn = document.getElementById('sharingCloseBtn');
@@ -1306,7 +1380,6 @@
       if (!mapPanelEl) return;
       mapPanelEl.classList.remove('panel-open', 'sheet-half', 'sheet-full');
       if (placesBtn) placesBtn.setAttribute('aria-expanded', 'false');
-      if (layersBtn) layersBtn.setAttribute('aria-expanded', 'false');
       syncPanelSheetBtn();
       if (returnFocus && placesBtn) placesBtn.focus();
     }
@@ -1319,19 +1392,16 @@
     }
     if (panelCloseBtn) panelCloseBtn.addEventListener('click', () => closePanel(true));
 
-    if (layersBtn) {
-      layersBtn.addEventListener('click', () => {
-        openPanel({ expandHalf: true });
-        layersBtn.setAttribute('aria-expanded', 'true');
-        const legend = document.getElementById('mapLegend');
-        if (legend) legend.open = true;
-        requestAnimationFrame(() => {
-          if (layersSectionEl) layersSectionEl.scrollIntoView({ block: 'start' });
-        });
-      });
-    }
-
     const mapSearchForm = document.getElementById('mapSearchForm');
+    const qInput = document.getElementById('q');
+    const searchClearBtn = document.getElementById('searchClearBtn');
+    let searchDebounceTimer = null;
+    function syncSearchClearBtn() {
+      if (searchClearBtn && qInput) searchClearBtn.hidden = !qInput.value;
+    }
+    function triggerSearchReload() {
+      loadAll().catch((err) => show(err.message, 'status error'));
+    }
     if (mapSearchForm) {
       function submitSearch() {
         openPanel();
@@ -1347,6 +1417,23 @@
           e.preventDefault();
           submitSearch();
         }
+      });
+    }
+    if (qInput) {
+      syncSearchClearBtn();
+      qInput.addEventListener('input', () => {
+        syncSearchClearBtn();
+        if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = setTimeout(triggerSearchReload, 300);
+      });
+    }
+    if (searchClearBtn && qInput) {
+      searchClearBtn.addEventListener('click', () => {
+        qInput.value = '';
+        syncSearchClearBtn();
+        if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+        triggerSearchReload();
+        qInput.focus();
       });
     }
 
@@ -1531,15 +1618,19 @@
       const recents = getRecentPlaces();
       const favEl = document.getElementById('favList');
       const recentEl = document.getElementById('recentList');
+      const favSection = document.getElementById('favSection');
+      const recentSection = document.getElementById('recentSection');
+      if (favSection) favSection.hidden = !favs.length;
+      if (recentSection) recentSection.hidden = !recents.length;
       if (favEl) {
         favEl.innerHTML = favs.length
           ? favs.map((p, idx) => `<div class="place-row fav-row" data-fav-idx="${idx}" tabindex="0" role="button" aria-label="Show ${esc(p.name)} details"><b>${esc(p.name)}</b> <span class="muted">${esc(p.category || '')}</span><button type="button" class="fav-remove" data-fav-remove="${idx}" aria-label="Remove ${esc(p.name)} from favourites">&times;</button></div>`).join('')
-          : '<span class="muted">Nothing here yet.</span>';
+          : '';
       }
       if (recentEl) {
         recentEl.innerHTML = recents.length
           ? recents.map((p, idx) => `<div class="place-row" data-recent-idx="${idx}" tabindex="0" role="button" aria-label="Show ${esc(p.name)} details"><b>${esc(p.name)}</b> <span class="muted">${esc(p.category || '')}</span></div>`).join('')
-          : '<span class="muted">Nothing here yet.</span>';
+          : '';
       }
       updateDetailFavBtn();
     }
@@ -1560,6 +1651,9 @@
     function showPlaceDetail(detail) {
       detail = detail || {};
       if (!placeDetailEl) return;
+      // Detail replaces the places panel in the same dock (right side):
+      // close the panel (incl. mobile sheet classes) so both never show.
+      closePanel(false);
       const titleEl = document.getElementById('detailTitle');
       const categoryEl = document.getElementById('detailCategory');
       const descEl = document.getElementById('detailDesc');
@@ -1591,8 +1685,12 @@
       placeDetailEl.hidden = true;
       detailLatLng = null;
       if (returnFocus !== false) {
-        const searchEl = document.getElementById('q');
-        if (searchEl) searchEl.focus();
+        // Panel is closed while detail is open, so return focus to Places.
+        if (placesBtn) placesBtn.focus();
+        else {
+          const searchEl = document.getElementById('q');
+          if (searchEl) searchEl.focus();
+        }
       }
     }
     const detailFlyBtn = document.getElementById('detailFlyBtn');
@@ -1726,6 +1824,9 @@
         addMarkerBtn.setAttribute('aria-pressed', String(on));
         addMarkerBtn.setAttribute('aria-expanded', String(on));
       }
+      // The wrap now holds both the markers list and the form: visible only
+      // while add-marker mode is on (the map-click placement re-shows it).
+      if (markerFormWrapEl) markerFormWrapEl.hidden = !on;
       if (on) show('Click the map to place your marker.', 'status');
     }
     if (addMarkerBtn) addMarkerBtn.addEventListener('click', () => setAddMarkerMode(!addMarkerMode));
@@ -1735,9 +1836,11 @@
       const lngEl = document.querySelector('#markerForm [name=longitude]');
       if (latEl) latEl.value = e.latlng.lat.toFixed(6);
       if (lngEl) lngEl.value = e.latlng.lng.toFixed(6);
-      if (markerFormWrapEl) markerFormWrapEl.hidden = false;
       openPanel({ expandHalf: true });
       setAddMarkerMode(false);
+      // Placement turns the mode off but keeps the wrap (list + form) open
+      // so the user can title/submit the picked marker.
+      if (markerFormWrapEl) markerFormWrapEl.hidden = false;
       const titleInput = document.querySelector('#markerForm [name=title]');
       if (titleInput) titleInput.focus();
     });
