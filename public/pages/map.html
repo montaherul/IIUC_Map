@@ -110,10 +110,9 @@
             <label class="consent-label"><input id="locConsent" type="checkbox" /> I consent to share my current GPS location</label>
             <label>Audience
               <select id="locAudience" aria-label="Location sharing audience">
-                <option value="all_authenticated">All authenticated users</option>
-                <option value="students">Students/teachers/admin</option>
-                <option value="teachers">Teachers/admin</option>
-                <option value="selected">Selected people only</option>
+                <option value="selected" selected>Selected people</option>
+                <option value="students">Students & teachers</option>
+                <option value="teachers">Teachers only</option>
               </select>
             </label>
             <label id="locSelectedWrap" hidden>Recipients
@@ -155,7 +154,7 @@
     <footer class="app-footer"><span>&copy; <span data-app-name>IIUC Live Campus Map</span></span><span>Base map data &copy; OpenStreetMap contributors.</span></footer>
   </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script src="../js/config.js"></script><script src="../js/places.js"></script><script src="../js/app.js"></script>
+  <script src="../js/config.js"></script><script src="../js/places.js"></script><script src="../js/sharing.js"></script><script src="../js/app.js"></script>
   <script>
     // Real IIUC Kumira campus framing (main campus polygon: OSM way 276731950).
     // The map opens framed on campus, but panning/zooming is NOT locked to
@@ -957,22 +956,41 @@
 
     function setLocStateBadge(state) {
       const badge = document.getElementById('locStateBadge');
+      const sharingState = state === 'on' ? 'sharing' : (state === 'paused' ? 'paused' : 'off');
       if (badge) {
-        if (state === 'on') { badge.textContent = 'Sharing: on'; badge.className = 'badge ok'; }
+        if (window.IIUCSharing) {
+          const synthPrefs = sharingState === 'sharing'
+            ? { is_sharing: true, audience: 'selected' }
+            : (sharingState === 'paused'
+              ? { is_sharing: false, paused: true, audience: 'selected' }
+              : { is_sharing: false, audience: 'none' });
+          const info = IIUCSharing.stateInfo(synthPrefs, window.IIUC && IIUC.humanTime);
+          badge.textContent = info.badgeText;
+          badge.className = info.badgeClass;
+        } else if (state === 'on') { badge.textContent = 'Sharing: on'; badge.className = 'badge ok'; }
         else if (state === 'paused') { badge.textContent = 'Sharing: paused'; badge.className = 'badge warn'; }
         else { badge.textContent = 'Sharing: off'; badge.className = 'badge warn'; }
       }
       // Enable/disable sharing buttons by state (existing handlers still
       // toggle Pause/Resume visibility; disabled complements that):
       // off -> Start only; on -> Pause+Stop; paused -> Resume+Stop.
-      const startBtn = document.getElementById('locStart');
-      const pauseBtn = document.getElementById('locPause');
-      const resumeBtn = document.getElementById('locResume');
-      const stopBtn = document.getElementById('locStop');
-      if (startBtn) startBtn.disabled = state === 'on' || state === 'paused';
-      if (pauseBtn) pauseBtn.disabled = state !== 'on';
-      if (resumeBtn) resumeBtn.disabled = state !== 'paused';
-      if (stopBtn) stopBtn.disabled = !(state === 'on' || state === 'paused');
+      if (window.IIUCSharing) {
+        IIUCSharing.applyButtonStates({
+          start: document.getElementById('locStart'),
+          pause: document.getElementById('locPause'),
+          resume: document.getElementById('locResume'),
+          stop: document.getElementById('locStop'),
+        }, sharingState);
+      } else {
+        const startBtn = document.getElementById('locStart');
+        const pauseBtn = document.getElementById('locPause');
+        const resumeBtn = document.getElementById('locResume');
+        const stopBtn = document.getElementById('locStop');
+        if (startBtn) startBtn.disabled = state === 'on' || state === 'paused';
+        if (pauseBtn) pauseBtn.disabled = state !== 'on';
+        if (resumeBtn) resumeBtn.disabled = state !== 'paused';
+        if (stopBtn) stopBtn.disabled = !(state === 'on' || state === 'paused');
+      }
     }
 
     async function syncLocationStatus() {
@@ -982,13 +1000,13 @@
         if (!prefs) return;
         if (prefs.is_sharing) {
           $('#locConsent').checked = true;
-          if (prefs.audience && prefs.audience !== 'none') $('#locAudience').value = prefs.audience;
+          if (prefs.audience && prefs.audience !== 'none') $('#locAudience').value = (prefs.audience === 'all_authenticated' || prefs.audience === 'campus') ? 'students' : prefs.audience;
           toggleSelectedAudience();
           if (prefs.audience === 'selected') setSelectedAudienceIds(prefs.selectedUserIds);
-          $('#geo').textContent = prefs.expires_at ? `Sharing enabled until ${prefs.expires_at}` : 'Sharing enabled.';
+          $('#geo').textContent = prefs.expires_at ? `Sharing enabled until ${(window.IIUC && IIUC.humanTime) ? IIUC.humanTime(prefs.expires_at) : prefs.expires_at}` : 'Sharing enabled.';
         } else if (prefs.paused) {
           // Paused keeps the audience but removes the live point until resumed.
-          if (prefs.audience && prefs.audience !== 'none') $('#locAudience').value = prefs.audience;
+          if (prefs.audience && prefs.audience !== 'none') $('#locAudience').value = (prefs.audience === 'all_authenticated' || prefs.audience === 'campus') ? 'students' : prefs.audience;
           toggleSelectedAudience();
           if (prefs.audience === 'selected') setSelectedAudienceIds(prefs.selectedUserIds);
           $('#locConsent').checked = true;

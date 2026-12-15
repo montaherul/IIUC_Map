@@ -39,59 +39,25 @@
         <section class="card" aria-labelledby="stShareTitle">
           <h3 id="stShareTitle">Location sharing</h3>
           <div class="row">
-            <span id="stShareBadge" class="badge warn">Sharing: loading…</span>
-            <span id="stShareText" class="muted">Loading sharing status…</span>
+            <span id="stShareBadge" class="badge warn">Sharing off</span>
           </div>
-          <div class="stack">
-            <div>
-              <label class="label" for="stAudience">Audience</label>
-              <select id="stAudience">
-                <option value="all_authenticated">All authenticated users</option>
-                <option value="campus">Campus</option>
-                <option value="students">Students/teachers/admin</option>
-                <option value="teachers">Teachers/admin</option>
-                <option value="selected">Selected people only</option>
-              </select>
-            </div>
-            <div id="stSelectedWrap" hidden>
-              <label class="label" for="stSelectedUsers">Recipients</label>
-              <select id="stSelectedUsers" multiple size="3" aria-label="People who can see your location"></select>
-            </div>
-            <div>
-              <label class="label" for="stExpiry">Expiry duration (applied on save)</label>
-              <select id="stExpiry">
-                <option value="15">15 minutes</option>
-                <option value="30" selected>30 minutes</option>
-                <option value="60">1 hour</option>
-                <option value="240">4 hours</option>
-                <option value="720">12 hours</option>
-              </select>
-            </div>
-          </div>
-          <p id="stSaveNote" class="muted">Loading…</p>
+          <p id="stShareText" class="muted">Only you can see your location</p>
           <div class="actions">
-            <button id="stSave" class="button primary" type="button" hidden>Save preferences</button>
+            <a id="stLiveLink" class="button secondary" href="/live-location">Manage live location</a>
             <button id="stStop" class="button danger" type="button" disabled>Stop sharing</button>
-            <a id="stLiveLink" class="button secondary" href="/live-location">Open Live Location</a>
           </div>
-          <p class="muted">Saving preferences sends your chosen audience and duration together with continuing sharing — it never starts sharing by itself. Start or resume sharing from <a href="/live-location">Live Location</a>, and use Stop sharing there or here to end sharing at any time.</p>
+          <p class="muted">Start, pause, and change who can see you from the Live Location page. Use Stop sharing here to end sharing at any time.</p>
         </section>
       </main>
     </div>
     <footer class="app-footer"><span>&copy; <span data-app-name>IIUC Live Campus Map</span></span><span>Base map data &copy; OpenStreetMap contributors.</span></footer>
   </div>
-  <script src="../js/config.js"></script><script src="../js/app.js"></script>
+  <script src="../js/config.js"></script><script src="../js/sharing.js"></script><script src="../js/app.js"></script>
   <script>
     (async () => {
       const $id = (id) => document.getElementById(id);
       const noticeEl = $id('stNotice');
       const setNotice = (type, message) => { if (window.IIUC?.setNotice) IIUC.setNotice(noticeEl, type, message); else noticeEl.innerHTML = message ? `<div class="notice ${type}">${IIUC.esc(message)}</div>` : ''; };
-      const audienceLabel = (a) => ({
-        all_authenticated: 'All authenticated users', campus: 'Campus',
-        students: 'Students/teachers/admin', teachers: 'Teachers/admin',
-        selected: 'Selected people only', none: 'No one (not sharing)',
-      }[a] || a || 'No one (not sharing)');
-
       document.getElementById('logoutBtn')?.addEventListener('click', async () => {
         try { await IIUC.api('/api/v1/auth/logout', { method: 'POST' }); } catch (_) {}
         location.href = IIUC.appUrl('/login');
@@ -105,7 +71,6 @@
         $id('stAccountEmail').textContent = 'Unavailable';
         $id('stAccountRole').textContent = 'Unavailable';
         $id('stShareText').textContent = 'Sharing status unavailable.';
-        $id('stSaveNote').textContent = 'Sign in again to view or change sharing settings. Start or resume sharing from Live Location.';
         return;
       }
       if (shell?.redirected) return;
@@ -121,109 +86,40 @@
       $id('stProfileLink').href = IIUC.appUrl('/profile');
       $id('stLiveLink').href = IIUC.appUrl('/live-location');
 
-      function toggleSelectedAudience() {
-        $id('stSelectedWrap').hidden = $id('stAudience').value !== 'selected';
-      }
-      function selectedAudienceIds() {
-        return Array.from($id('stSelectedUsers')?.selectedOptions || [])
-          .map((o) => Number(o.value)).filter((n) => Number.isInteger(n) && n > 0);
-      }
-      function setSelectedAudienceIds(ids) {
-        const wanted = new Set((ids || []).map(Number));
-        Array.from($id('stSelectedUsers')?.options || []).forEach((o) => { o.selected = wanted.has(Number(o.value)); });
-      }
-      async function loadAudienceCandidates() {
-        const select = $id('stSelectedUsers');
-        try {
-          const d = await IIUC.api('/api/v1/location/audience-candidates');
-          const items = (d && d.data && d.data.items) || [];
-          select.innerHTML = items.map((u) => `<option value="${IIUC.esc(u.id)}">${IIUC.esc(u.display_name)} (${IIUC.esc(u.role)})</option>`).join('')
-            || '<option value="" disabled>No other approved users yet</option>';
-        } catch (e) {
-          select.innerHTML = '<option value="" disabled>Recipients unavailable</option>';
-        }
-      }
-
-      // POST /api/v1/location/prefs treats a missing isSharing as false, which
-      // stops sharing and clears the audience/expiry. So a plain
-      // {audience, durationMinutes} save would silently stop sharing, and
-      // {isSharing:true} would start it. "Save preferences" is therefore only
-      // offered while already sharing (continuing it with the map page's start
-      // payload); when off/paused the controls are display-only and changes
-      // are made by starting/resuming on the Live Location page.
       let currentPrefs = null;
       async function loadStatus() {
         const res = await IIUC.api('/api/v1/location/status');
         const prefs = (res && res.data && res.data.prefs) || null;
         currentPrefs = prefs;
-        const sharing = !!(prefs && prefs.is_sharing);
-        const paused = !!(prefs && prefs.paused && !prefs.is_sharing);
+        const info = IIUCSharing.stateInfo(prefs, IIUC.humanTime);
         const badge = $id('stShareBadge');
-        badge.className = 'badge ' + (sharing ? 'ok' : 'warn');
-        badge.textContent = sharing ? 'Sharing: on' : (paused ? 'Sharing: paused' : 'Sharing: off');
-        const audience = prefs?.audience || 'none';
-        $id('stShareText').textContent = sharing
-          ? `Sharing with ${audienceLabel(audience)}${prefs.expires_at ? ` until ${IIUC.humanTime ? IIUC.humanTime(prefs.expires_at) : prefs.expires_at}` : ''}.`
-          : (paused
-            ? `Sharing paused. Last audience: ${audienceLabel(audience)}${prefs.expires_at ? ` (would expire ${IIUC.humanTime ? IIUC.humanTime(prefs.expires_at) : prefs.expires_at})` : ''}.`
-            : 'Not sharing your location.');
-        if (prefs?.audience && prefs.audience !== 'none') $id('stAudience').value = prefs.audience;
-        toggleSelectedAudience();
-        if (prefs?.audience === 'selected') setSelectedAudienceIds(prefs.selectedUserIds);
-        const controlsEnabled = sharing;
-        $id('stAudience').disabled = !controlsEnabled;
-        $id('stExpiry').disabled = !controlsEnabled;
-        $id('stSelectedUsers').disabled = !controlsEnabled;
-        $id('stSave').hidden = !sharing;
-        $id('stStop').disabled = !sharing && !paused;
-        $id('stSaveNote').textContent = sharing
-          ? 'You are sharing now. Saving updates the audience and sets a new expiry from now; sharing continues.'
-          : 'Preferences are applied when sharing starts. Turn on sharing from Live Location to change audience or expiry.';
+        badge.className = info.badgeClass;
+        badge.textContent = info.badgeText;
+        $id('stShareText').textContent = info.sentence;
+        $id('stStop').disabled = !(info.state === 'sharing' || info.state === 'paused');
         return prefs;
       }
 
-      $id('stAudience').addEventListener('change', toggleSelectedAudience);
-      $id('stSave').addEventListener('click', async () => {
-        if (!currentPrefs?.is_sharing) return;
-        const audience = $id('stAudience').value;
-        const payload = { isSharing: true, audience, durationMinutes: Number($id('stExpiry').value || 30) };
-        if (audience === 'selected') {
-          const ids = selectedAudienceIds();
-          if (!ids.length) { setNotice('error', 'Select at least one person for the selected audience.'); return; }
-          payload.selectedUserIds = ids;
-        }
-        $id('stSave').disabled = true;
-        try {
-          await IIUC.api('/api/v1/location/prefs', { method: 'POST', body: JSON.stringify(payload) });
-          await loadStatus();
-          setNotice('success', 'Sharing preferences saved. Sharing continues with the new settings.');
-        } catch (e) {
-          setNotice('error', e.message || 'Could not save preferences.');
-        } finally {
-          $id('stSave').disabled = !currentPrefs?.is_sharing;
-        }
-      });
       $id('stStop').addEventListener('click', async () => {
         $id('stStop').disabled = true;
         try {
           await IIUC.api('/api/v1/location/stop', { method: 'POST' });
           await loadStatus();
-          setNotice('success', 'Sharing stopped. Your live point was removed everywhere.');
+          setNotice('success', 'Sharing stopped.');
         } catch (e) {
           setNotice('error', e.message || 'Could not stop sharing.');
-          $id('stStop').disabled = !(currentPrefs?.is_sharing || currentPrefs?.paused);
+          const info = IIUCSharing.stateInfo(currentPrefs, IIUC.humanTime);
+          $id('stStop').disabled = !(info.state === 'sharing' || info.state === 'paused');
         }
       });
 
-      toggleSelectedAudience();
       try {
-        await loadAudienceCandidates();
         await loadStatus();
       } catch (e) {
-        setNotice('error', 'Could not load your sharing status. ' + (e.message || ''));
-        $id('stShareBadge').textContent = 'Sharing: unavailable';
+        setNotice('error', 'Could not load your sharing status. Please try again.');
+        $id('stShareBadge').textContent = 'Sharing off';
         $id('stShareText').textContent = 'Sharing status unavailable.';
-        $id('stSaveNote').textContent = 'Manage sharing from the Live Location page.';
+        $id('stStop').disabled = true;
       }
     })();
   </script>
