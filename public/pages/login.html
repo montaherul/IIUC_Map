@@ -19,8 +19,7 @@
       <nav id="app-nav" class="app-nav" aria-label="Primary"></nav>
     </header>
     <main id="main" class="app-main" tabindex="-1">
-      <div class="grid-2">
-        <section class="card" aria-labelledby="login-title">
+      <section class="card" style="max-width:480px;margin:24px auto" aria-labelledby="login-title">
           <h2 id="login-title">Login</h2>
           <div id="signedInCard" class="stack" hidden>
             <p id="signedInText">You're signed in.</p>
@@ -37,15 +36,10 @@
               <label>Password<input name="password" type="password" autocomplete="current-password" required /></label>
               <button class="primary" type="submit">Login</button>
             </form>
+            <p id="registerHelp" class="muted">No account yet? <a href="/register">Request an account</a></p>
           </div>
-        </section>
-        <section class="card" aria-labelledby="help-title">
-          <h3 id="help-title">Account access</h3>
-          <p class="muted">If registration is enabled by administrators, you can request a student or teacher account.</p>
-          <p id="registerHelp"><a href="/register">Request an account</a></p>
-          <div id="sessionInfo" class="notice info">Checking session�</div>
-        </section>
-      </div>
+        <div id="sessionInfo" class="notice info">Checking session…</div>
+      </section>
     </main>
     <footer class="app-footer"><span>&copy; <span data-app-name>IIUC Live Campus Map</span></span><span>Base map data &copy; OpenStreetMap contributors.</span></footer>
   </div>

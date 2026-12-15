@@ -15,7 +15,7 @@
   <div class="app-shell">
     <header class="admin-header">
       <h1>Admin &middot; Locations</h1>
-      <div class="admin-session" id="session">checking&hellip;</div>
+      <div class="admin-session" id="session" hidden>checking&hellip;</div>
       <div class="admin-actions">
         <nav id="app-nav" class="app-nav" aria-label="Primary"><a href="/">View site</a><a href="/admin/dashboard">Dashboard</a><a href="/map">Map</a><a href="/map3d">3D Map</a></nav><button id="logout">Logout</button>
       </div>
@@ -55,7 +55,7 @@
           <h3 style="margin-top:0">Individual lookup (audited &mdash; returns last known coordinates)</h3>
           <p class="muted">Requires a reason. Every lookup is written to the audit log as location.admin_lookup.</p>
           <form id="lookupForm" class="form-grid">
-            <label>User ID<input name="userId" type="number" placeholder="e.g. 42" required /></label>
+            <label>User<select id="locUserSelect" name="userId" required><option value="">Select a user</option></select></label>
             <label>Reason<textarea name="reason" placeholder="Why are you looking up this user's location?" required></textarea></label>
             <div style="align-self:end"><button class="primary" type="submit">Lookup</button></div>
           </form>
@@ -66,7 +66,7 @@
     </div>
     <footer class="admin-footer">IIUC Live Campus Map &middot; Admin</footer>
   </div>
-  <script src="../../js/config.js"></script><script src="../../js/app.js"></script>
+  <script src="../../js/config.js"></script><script src="../../js/app.js"></script><script src="../../js/sharing.js"></script>
   <script>
     const msg = $('#msg');
     function show(t, cls='status'){ msg.textContent=t; msg.className=cls; }
@@ -76,22 +76,34 @@
         const me = await api('/api/v1/auth/me');
         $('#session').textContent = `${me.data.user.display_name || me.data.user.email} (${me.data.user.role})`;
         if (me.data.user.role !== 'admin'){ show('Admin role required.','status error'); return; }
+        await loadUserOptions();
         await loadAggregate();
       } catch(e){ location.href='/login?next=/admin/locations'; }
+    }
+    function audienceLabel(v){
+      return (window.IIUCSharing && IIUCSharing.audienceLabel) ? IIUCSharing.audienceLabel(v) : (v || 'none');
+    }
+    async function loadUserOptions(){
+      try {
+        const d = await api('/api/v1/admin/users?limit=100');
+        const body = d.data.users || d.data;
+        const items = body.items || [];
+        const sel = $('#locUserSelect');
+        sel.innerHTML = '<option value="">Select a user</option>' + items.map(u=>`<option value="${u.id}">${esc(u.display_name || '')} · ${esc(u.email || '')}</option>`).join('');
+      } catch (_) {}
     }
     async function loadAggregate(){
       const d = await api('/api/v1/admin/locations');
       const s = d.data;
       $('#aggStats').innerHTML = [
         stat('Total users', s.totalUsers),
-        stat('Active users', s.activeUsers),
         stat('Sharing users', s.sharingUsers),
         stat('Not sharing', s.notSharingUsers),
         stat('Live points', s.livePoints),
-        stat('Stale points', s.stalePoints, s.stalePoints > 0 ? 'badge warn' : ''),
+        stat('No recent update', s.stalePoints, s.stalePoints > 0 ? 'badge warn' : ''),
         stat('Expired points', s.expiredPoints, s.expiredPoints > 0 ? 'badge warn' : ''),
       ].join('');
-      $('#byAudience').innerHTML = (s.byAudience||[]).map(a=>`<div class="row" style="justify-content:space-between"><span>${esc(a.audience||'none')}</span><span class="badge">${a.count}</span></div>`).join('') || '<span class="muted">None.</span>';
+      $('#byAudience').innerHTML = (s.byAudience||[]).map(a=>`<div class="row" style="justify-content:space-between"><span>${esc(audienceLabel(a.audience))}</span><span class="badge">${a.count}</span></div>`).join('') || '<span class="muted">None.</span>';
       $('#byRole').innerHTML = (s.byRole||[]).map(a=>`<div class="row" style="justify-content:space-between"><span>${esc(a.role)}</span><span class="badge">${a.count}</span></div>`).join('') || '<span class="muted">None.</span>';
     }
     function stat(label, value, badgeCls){
@@ -109,9 +121,9 @@
         box.classList.remove('hidden');
         const loc = r.location;
         box.innerHTML = `
-          <div class="notice info"><b>Lookup audited.</b> User ${esc(r.user.display_name)} (${esc(r.user.role)}) &mdash; ${esc(r.user.email)} &middot; active: ${r.user.is_active}</div>
-          <div class="row" style="margin-top:8px"><span class="label">Last known:</span> ${loc?`<span class="coords">${loc.latitude}, ${loc.longitude}</span> <span class="muted">accuracy ${loc.accuracy==null?'-':loc.accuracy}m &middot; recorded ${esc(loc.recorded_at)}</span>`:'<span class="muted">No live location on record.</span>'}</div>
-          <div class="row"><span class="label">Sharing:</span> ${r.prefs&&r.prefs.is_sharing?'yes':'no'} ${r.prefs&&r.prefs.audience?`&middot; audience ${esc(r.prefs.audience)}`:''}${r.prefs&&r.prefs.expires_at?`&middot; expires ${esc(r.prefs.expires_at)}`:''}</div>
+          <div class="notice info"><b>Lookup audited.</b> User ${esc(r.user.display_name)} (${esc(r.user.role)}) — ${esc(r.user.email)} · active: ${r.user.is_active}</div>
+          <div class="row" style="margin-top:8px"><span class="label">Last known:</span> ${loc?`<span class="coords">${loc.latitude}, ${loc.longitude}</span> <span class="muted">accuracy ${loc.accuracy==null?'-':loc.accuracy}m · recorded ${esc(loc.recorded_at)}</span>`:'<span class="muted">No live location on record.</span>'}</div>
+          <div class="row"><span class="label">Sharing:</span> ${r.prefs&&r.prefs.is_sharing?'yes':'no'} ${r.prefs&&r.prefs.audience?`· audience ${esc(audienceLabel(r.prefs.audience))}`:''}${r.prefs&&r.prefs.expires_at?`· expires ${esc(r.prefs.expires_at)}`:''}</div>
           <div class="muted" style="font-size:12px;margin-top:6px">Lookup recorded at ${esc(r.lookedUpAt)} in audit log.</div>
         `;
       } catch(err){ show(err.message,'status error'); }

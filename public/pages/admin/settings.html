@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="iiuc-api-base" content="" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Admin · Settings - IIUC Live Campus Map</title>
+  <title>App settings - IIUC Live Campus Map</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
@@ -14,8 +14,8 @@
 <body class="admin-page">
   <div class="app-shell">
     <header class="admin-header">
-      <h1>Admin &middot; Settings</h1>
-      <div class="admin-session" id="session">checking&hellip;</div>
+      <h1>App settings</h1>
+      <div class="admin-session" id="session" hidden>checking&hellip;</div>
       <div class="admin-actions">
         <nav id="app-nav" class="app-nav" aria-label="Primary"><a href="/">View site</a><a href="/admin/dashboard">Dashboard</a><a href="/map">Map</a><a href="/map3d">3D Map</a></nav><button id="logout">Logout</button>
       </div>
@@ -37,7 +37,12 @@
       </aside>
       <main class="admin-main">
         <p id="msg" class="status"></p>
+        <div class="row" style="margin-bottom:12px;gap:12px;align-items:center">
+          <button class="primary" id="appSettingsSave" type="button">Save all changes</button>
+          <span id="unsavedNote" class="muted" hidden>Unsaved changes</span>
+        </div>
         <div id="settingsList"></div>
+        <p id="devSettingsNote" class="muted" style="margin-top:12px"></p>
       </main>
     </div>
     <footer class="admin-footer">IIUC Live Campus Map &middot; Admin</footer>
@@ -55,46 +60,72 @@
         await loadSettings();
       } catch(e){ location.href='/login?next=/admin/settings'; }
     }
+    const GROUP_META = [
+      ['map', 'Map view'],
+      ['location', 'Live location'],
+      ['search', 'Search'],
+      ['tiles', 'Base map tiles'],
+    ];
+    function groupOf(key){
+      const p = String(key).split('.')[0];
+      const found = GROUP_META.find(g=>g[0] === p);
+      return found ? found[1] : 'Other';
+    }
+    function labelOf(key){
+      const rest = String(key).includes('.') ? String(key).slice(String(key).indexOf('.') + 1) : String(key);
+      const t = rest.replace(/_/g, ' ');
+      return t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+    }
+    function isDevKey(key){ return key.includes('debounce') || key.includes('url') || key.includes('attribution'); }
     async function loadSettings(){
       const d = await api('/api/v1/admin/settings');
       const settings = d.data.settings || d.data;
       const keys = Object.keys(settings).sort();
-      $('#settingsList').innerHTML = keys.map(key=>{
-        const value = settings[key];
-        const isBool = typeof value === 'boolean';
-        const isObj = typeof value === 'object' && value !== null;
-        let input;
-        if (isBool){
-          input = `<label class="row"><input type="checkbox" name="${esc(key)}" ${value?'checked':''} /> <span>${esc(key)}</span></label>`;
-        } else if (isObj){
-          input = `<textarea name="${esc(key)}">${esc(JSON.stringify(value,null,2))}</textarea>`;
-        } else {
-          input = `<input name="${esc(key)}" type="text" value="${esc(String(value))}" />`;
-        }
-        return `<div class="settings-kv">
-          <div class="key">${esc(key)}</div>
-          <form class="row" style="flex-wrap:wrap;align-items:center;margin-top:6px">${input}<button class="primary saveBtn" data-key="${esc(key)}">Save</button><span class="saved muted" data-key="${esc(key)}"></span></form>
-        </div>`;
+      const visible = keys.filter(k=>!isDevKey(k));
+      const devCount = keys.length - visible.length;
+      const devNote = $('#devSettingsNote');
+      devNote.textContent = devCount > 0 ? `${devCount} developer settings are managed in configuration (docs/DEPLOY_RUST.md), not here.` : '';
+      const groupOrder = GROUP_META.map(g=>g[1]).concat(['Other']);
+      const groups = {};
+      visible.forEach(k=>{ const g = groupOf(k); (groups[g] = groups[g] || []).push(k); });
+      $('#settingsList').innerHTML = groupOrder.filter(g=>groups[g] && groups[g].length).map(g=>{
+        const items = groups[g].map(key=>{
+          const value = settings[key];
+          const isBool = typeof value === 'boolean';
+          const isObj = typeof value === 'object' && value !== null;
+          let input;
+          if (isBool){
+            input = `<label class="row"><input type="checkbox" name="${esc(key)}" data-key="${esc(key)}" ${value?'checked':''} /> <span>${esc(labelOf(key))}</span></label>`;
+          } else if (isObj){
+            input = `<label>${esc(labelOf(key))}<textarea name="${esc(key)}" data-key="${esc(key)}">${esc(JSON.stringify(value,null,2))}</textarea></label>`;
+          } else {
+            input = `<label>${esc(labelOf(key))}<input name="${esc(key)}" data-key="${esc(key)}" type="text" value="${esc(String(value))}" /></label>`;
+          }
+          return `<div class="settings-kv">${input}</div>`;
+        }).join('');
+        return `<div class="card"><h3 style="margin-top:0">${esc(g)}</h3>${items}</div>`;
       }).join('') || '<span class="muted">No settings.</span>';
-      document.querySelectorAll('.saveBtn').forEach(btn=>{
-        btn.onclick = async ()=>{
-          const key = btn.dataset.key;
-          const form = btn.closest('form');
-          const el = form.querySelector('input[type="checkbox"], textarea, input[type="text"]');
-          let value;
-          if (el && el.type === 'checkbox') value = el.checked;
-          else if (el && el.tagName === 'TEXTAREA') value = JSON.parse(el.value || 'null');
-          else value = el ? el.value : '';
-          try{
-            await api(`/api/v1/admin/settings/${key}`,{method:'PUT',body:JSON.stringify({value})});
-            const span = form.querySelector('.saved');
-            span.textContent = 'Saved.';
-            span.className = 'saved ok';
-            setTimeout(()=>{ span.textContent=''; span.className='saved muted'; }, 1500);
-          } catch(err){ show(err.message,'status error'); }
-        };
-      });
+      const note = $('#unsavedNote');
+      if (note) note.hidden = true;
     }
+    $('#settingsList').addEventListener('input', ()=>{ const n = $('#unsavedNote'); if (n) n.hidden = false; });
+    $('#settingsList').addEventListener('change', ()=>{ const n = $('#unsavedNote'); if (n) n.hidden = false; });
+    $('#appSettingsSave').onclick = async ()=>{
+      const els = Array.from(document.querySelectorAll('#settingsList input[name], #settingsList textarea[name]'));
+      try{
+        await Promise.all(els.map(async (el)=>{
+          const key = el.dataset.key || el.name;
+          let value;
+          if (el.type === 'checkbox') value = el.checked;
+          else if (el.tagName === 'TEXTAREA') value = JSON.parse(el.value || 'null');
+          else value = el.value;
+          await api(`/api/v1/admin/settings/${key}`,{method:'PUT',body:JSON.stringify({value})});
+        }));
+        const note = $('#unsavedNote'); if (note) note.hidden = true;
+        show('Settings saved.','status ok');
+        IIUC.toast('Settings saved', 'success');
+      } catch(err){ show(err.message,'status error'); }
+    };
     $('#logout').onclick = async ()=>{ try{ await api('/api/v1/auth/logout',{method:'POST'}); location.href=(window.IIUC&&IIUC.appUrl?IIUC.appUrl('/login'):'/login'); } catch(e){ show(e.message,'status error'); } };
     init();
   </script>

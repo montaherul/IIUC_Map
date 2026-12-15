@@ -15,7 +15,7 @@
   <div class="app-shell">
     <header class="admin-header">
       <h1>Admin &middot; Categories</h1>
-      <div class="admin-session" id="session">checking&hellip;</div>
+      <div class="admin-session" id="session" hidden>checking&hellip;</div>
       <div class="admin-actions">
         <nav id="app-nav" class="app-nav" aria-label="Primary"><a href="/">View site</a><a href="/admin/dashboard">Dashboard</a><a href="/map">Map</a><a href="/map3d">3D Map</a></nav><button id="logout">Logout</button>
       </div>
@@ -85,23 +85,64 @@
         await loadCategories();
       } catch(e){ location.href='/login?next=/admin/categories'; }
     }
+    async function loadUsageCounts(){
+      const byId = {}, byName = {};
+      function bump(kind, item){
+        const id = item.category_id != null ? item.category_id : item.categoryId;
+        const name = item.category_name || item.category;
+        if (id != null && id !== ''){ const k = kind + ':' + id; byId[k] = (byId[k] || 0) + 1; }
+        else if (name){ const k = kind + ':' + String(name).toLowerCase(); byName[k] = (byName[k] || 0) + 1; }
+      }
+      const results = await Promise.allSettled([
+        api('/api/v1/campus?limit=500'),
+        api('/api/v1/admin/markers?limit=500'),
+      ]);
+      if (results[0].status === 'fulfilled'){
+        const items = results[0].value.data.items || results[0].value.data || [];
+        if (Array.isArray(items)) items.forEach(i=>bump('campus', i));
+      }
+      if (results[1].status === 'fulfilled'){
+        const md = results[1].value.data;
+        const items = (md.markers && md.markers.items) || md.items || [];
+        if (Array.isArray(items)) items.forEach(i=>bump('marker', i));
+      }
+      return { byId, byName };
+    }
     async function loadCategories(){
       const params = new URLSearchParams();
       if ($('#fKind').value) params.set('kind', $('#fKind').value);
       if ($('#fInactive').checked) params.set('active', 'all');
       const d = await api('/api/v1/categories?' + params.toString());
-      const cats = d.data.items||[];
-      $('#catList').innerHTML = cats.map(c=>{
+      const usage = await loadUsageCounts().catch(()=>({ byId:{}, byName:{} }));
+      const seenKeys = new Set();
+      const cats = (d.data.items||[]).filter(c=>{
+        const k = String(c.name || '').toLowerCase() + '|' + String(c.kind || '');
+        if (seenKeys.has(k)) return false;
+        seenKeys.add(k);
+        return true;
+      });
+      const kindOrder = [];
+      const byKind = {};
+      cats.forEach(c=>{
+        const kind = c.kind || 'other';
+        if (!byKind[kind]){ byKind[kind] = []; kindOrder.push(kind); }
+        byKind[kind].push(c);
+      });
+      const kindHeading = k => k === 'campus' ? 'Campus categories' : (k === 'marker' ? 'Marker categories' : (String(k).charAt(0).toUpperCase() + String(k).slice(1) + ' categories'));
+      $('#catList').innerHTML = kindOrder.map(kind=>`<h4 style="margin:14px 0 4px">${esc(kindHeading(kind))}</h4>` + byKind[kind].map(c=>{
         const active = !!c.is_active;
-        const swatch = c.colour?`<span style="display:inline-block;width:12px;height:12px;border:1px solid var(--line);border-radius:50%;background:${esc(c.colour)};margin-right:6px"></span>`:'';
+        const colour = c.colour || c.color;
+        const dot = colour?`<span class="cat-dot" style="background:${esc(colour)}"></span>`:'';
+        const idKey = (c.kind || kind) + ':' + c.id;
+        const nameKey = (c.kind || kind) + ':' + String(c.name || '').toLowerCase();
+        const n = usage.byId[idKey] != null ? usage.byId[idKey] : (usage.byName[nameKey] || 0);
         return `<div style="padding:8px 0;border-bottom:1px solid var(--line)">
           <div class="row" style="justify-content:space-between;align-items:center">
-            <div><b>${esc(c.name)}</b> <span class="badge">${esc(c.kind)}</span> ${swatch}${esc(c.icon||'')} ${!active?'<span class="badge err">inactive</span>':''}</div>
+            <div>${dot}<b>${esc(c.name)}</b> <span class="badge">${esc(c.kind)}</span> ${esc(c.icon||'')} ${!active?'<span class="badge err">inactive</span>':''} <span class="muted">· ${n} places</span></div>
             <div class="row"><button data-edit="${c.id}">Edit</button><button class="danger" data-del="${c.id}">${active?'Deactivate':'Activate'}</button></div>
           </div>
-          <div class="muted" style="font-size:12px">sort ${esc(c.sort_order)} &middot; id ${c.id}</div>
         </div>`;
-      }).join('') || '<span class="muted">No categories.</span>';
+      }).join('')).join('') || '<span class="muted">No categories.</span>';
       document.querySelectorAll('[data-edit]').forEach(btn=>{
         btn.onclick = ()=>{
           const c = cats.find(x=>x.id==btn.dataset.edit);
@@ -137,7 +178,7 @@
               const sel = $('#reassignForm [name="reassignTo"]');
               const sameKind = cats.filter(x=>x.kind===c.kind && x.id!==c.id && x.is_active);
               sel.innerHTML = sameKind.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('') || '<option value="">No eligible target</option>';
-              show('Category is in use &mdash; pick a reassign target or cancel.','status warn');
+              show('Category is in use — pick a reassign target or cancel.','status warn');
             } else { show(e.message,'status error'); }
           }
         };

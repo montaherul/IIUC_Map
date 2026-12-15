@@ -579,3 +579,21 @@ body.shell-open .shell-overlay { opacity: 1; visibility: visible; pointer-events
 .table-wrap { overflow: auto; max-height: 70vh; border: 1px solid var(--line); border-radius: var(--radius-md); }
 .table-wrap table { margin: 0; }
 .table-wrap thead th { position: sticky; top: 0; background: var(--panel-solid); z-index: 1; }
+
+/* Admin v2 + 3D detail */
+.row-menu { position: relative; }
+.row-menu summary { cursor: pointer; padding: 4px 8px; list-style: none; }
+.row-menu-items {
+  position: absolute; right: 0; top: 100%; z-index: 30;
+  display: flex; flex-direction: column; gap: 6px; min-width: 180px;
+  background: var(--panel-solid); border: 1px solid var(--line); border-radius: var(--radius-md);
+  box-shadow: var(--shadow); padding: 8px;
+}
+.row-menu-items button, .row-menu-items select { width: 100%; }
+.cat-dot {
+  display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+  border: 1px solid var(--line); margin-right: 6px; vertical-align: middle;
+}
+.quick-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.pending-row { gap: 10px; flex-wrap: wrap; }
+.card[hidden], #detailsCard[hidden] { display: none !important; }

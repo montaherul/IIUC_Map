@@ -19,13 +19,15 @@
       <nav id="app-nav" class="app-nav" aria-label="Primary"></nav>
     </header>
     <main id="main" class="app-main" tabindex="-1">
-      <section class="card" style="max-width:720px" aria-labelledby="reg-title">
+      <section class="card" style="max-width:480px;margin:24px auto" aria-labelledby="reg-title">
         <h2 id="reg-title">Request account</h2>
         <p class="muted">An administrator approves new accounts — you'll be able to sign in once approved.</p>
         <div id="regNotice"></div>
         <form id="regForm" class="stack" novalidate>
-          <label>Display name<input name="displayName" autocomplete="name" required maxlength="80" /></label>
           <label>Institutional email<input name="email" type="email" autocomplete="email" required /></label>
+          <label>Display name<input name="displayName" autocomplete="name" required maxlength="80" /></label>
+          <label>Password<input name="password" type="password" autocomplete="new-password" required minlength="8" /></label>
+          <label>Confirm password<input name="confirmPassword" type="password" autocomplete="new-password" required minlength="8" /></label>
           <label>Role request
             <select name="role" required>
               <option value="student">Student</option>
@@ -33,8 +35,6 @@
             </select>
           </label>
           <label>Student ID <span class="muted">(if applicable)</span><input name="studentId" autocomplete="off" maxlength="40" /></label>
-          <label>Password<input name="password" type="password" autocomplete="new-password" required minlength="8" /></label>
-          <label>Confirm password<input name="confirmPassword" type="password" autocomplete="new-password" required minlength="8" /></label>
           <label class="inline"><input type="checkbox" name="termsAccepted" value="true" required /> I agree to the account terms.</label>
           <div class="actions">
             <button class="primary" type="submit">Create account</button>

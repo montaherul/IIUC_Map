@@ -15,7 +15,7 @@
   <div class="app-shell">
     <header class="admin-header">
       <h1>Admin &middot; Dashboard</h1>
-      <div class="admin-session" id="session">checking&hellip;</div>
+      <div class="admin-session" id="session" hidden>checking&hellip;</div>
       <div class="admin-actions">
         <nav id="app-nav" class="app-nav" aria-label="Primary"><a href="/">View site</a><a href="/admin/dashboard">Dashboard</a><a href="/map">Map</a><a href="/map3d">3D Map</a></nav><button id="logout">Logout</button>
       </div>
@@ -37,6 +37,10 @@
       </aside>
       <main class="admin-main">
         <p id="msg" class="status"></p>
+        <div class="card" id="pendingQueue">
+          <h3 style="margin-top:0">Pending approvals</h3>
+          <div id="pendingList" class="list"><span class="muted">Loading…</span></div>
+        </div>
         <div class="stats" id="stats"></div>
         <div class="grid">
           <div class="card">
@@ -52,12 +56,70 @@
     </div>
     <footer class="admin-footer">IIUC Live Campus Map &middot; Admin &middot; Aggregates only &mdash; no coordinates on this page</footer>
   </div>
-  <script src="../../js/config.js"></script><script src="../../js/app.js"></script>
+  <script src="../../js/config.js"></script><script src="../../js/app.js"></script><script src="../../js/places.js"></script>
   <script>
     const msg = $('#msg');
     function show(t, cls='status'){ msg.textContent=t; msg.className=cls; }
     function statCard(id, label, value, sub){
       return `<div class="stat" id="${id}"><span class="value">${esc(value)}</span><span class="label">${esc(label)}</span>${sub?`<span class="sub">${esc(sub)}</span>`:''}</div>`;
+    }
+    function humanAction(action){
+      const t = String(action || '').replace(/[._]/g, ' ');
+      return t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+    }
+    async function loadStats(){
+      const d = await api('/api/v1/admin/stats');
+      const s = d.data.stats;
+      let placesCount = null;
+      try {
+        const c = await api('/api/v1/campus?limit=500');
+        const items = c.data.items || c.data || [];
+        if (Array.isArray(items)) placesCount = (window.IIUCPlaces ? IIUCPlaces.curate(items) : items).length;
+      } catch (_) {}
+      $('#stats').innerHTML = [
+        statCard('statPending','Pending approvals',s.pendingUsers ?? 0),
+        statCard('statActive','Active users',s.activeUsers ?? 0),
+        statCard('statCampus','Places in directory',placesCount != null ? placesCount : (s.campusLocations ?? 0)),
+        statCard('statSharing','Sharing now',s.liveSharing ?? s.sharingEnabled ?? 0),
+      ].join('');
+      const roleBox = $('#usersByRole');
+      roleBox.innerHTML = (s.usersByRole||[]).map(r=>`<div class="row" style="justify-content:space-between"><span>${esc(r.role)}</span><span class="badge">${r.count}</span></div>`).join('') || '<span class="muted">No role data.</span>';
+      return s;
+    }
+    async function loadPending(){
+      const box = $('#pendingList');
+      try {
+        const d = await api('/api/v1/admin/users?status=pending&limit=50');
+        const body = d.data.users || d.data;
+        const items = body.items || [];
+        if (!items.length){ box.innerHTML = '<span class="muted">No one is waiting for approval.</span>'; return; }
+        box.innerHTML = items.map(u=>{
+          const when = IIUC.relativeTime(u.created_at) || u.created_at || '';
+          const title = IIUC.humanTime(u.created_at) || u.created_at || '';
+          return `<div class="row pending-row" style="justify-content:space-between"><span><b>${esc(u.display_name || u.email || '')}</b> <span class="muted">${esc(u.email || '')}</span> <span class="badge">${esc(u.role || '')}</span></span><span class="row"><span class="muted" title="${esc(title)}">${esc(when)}</span><button class="secondary" data-approve="${u.id}">Approve</button><button class="danger" data-reject="${u.id}">Reject</button></span></div>`;
+        }).join('');
+        box.querySelectorAll('[data-approve]').forEach(btn=>{
+          btn.onclick = async ()=>{
+            try{
+              await api(`/api/v1/admin/users/${btn.dataset.approve}/approve`,{method:'POST'});
+              IIUC.toast('Registration approved.', 'success');
+              await Promise.all([loadPending(), loadStats()]);
+            } catch(e){ show(e.message,'status error'); }
+          };
+        });
+        box.querySelectorAll('[data-reject]').forEach(btn=>{
+          btn.onclick = async ()=>{
+            const reason = prompt('Reason for rejecting this registration (optional):', '');
+            if (reason === null) return;
+            if (!(await IIUC.confirmAction('Reject this registration?', 'Reject'))) return;
+            try{
+              await api(`/api/v1/admin/users/${btn.dataset.reject}/reject`,{method:'POST',body:JSON.stringify({reason})});
+              IIUC.toast('Registration rejected.', 'success');
+              await Promise.all([loadPending(), loadStats()]);
+            } catch(e){ show(e.message,'status error'); }
+          };
+        });
+      } catch(e){ box.innerHTML = '<span class="muted">Could not load pending approvals.</span>'; }
     }
     async function init(){
       try { const shell = await IIUC.renderShell({ requireAuth: true, roles: ['admin'] }); if (shell?.redirected || shell?.denied) return; } catch (_) {}
@@ -65,30 +127,14 @@
         const me = await api('/api/v1/auth/me');
         $('#session').textContent = `${me.data.user.display_name || me.data.user.email} (${me.data.user.role})`;
         if (me.data.user.role !== 'admin'){ show('Admin role required.','status error'); return; }
-        const d = await api('/api/v1/admin/stats');
-        const s = d.data.stats;
-        $('#stats').innerHTML = [
-          statCard('statUsers','Users',s.users),
-          statCard('statPending','Pending approvals',s.pendingUsers ?? 0),
-          statCard('statActive','Active users',s.activeUsers),
-          statCard('statCampus','Campus locations',s.campusLocations),
-          statCard('statMarkers','Markers',s.markers),
-          statCard('statLive','Live sharing',s.liveSharing),
-          statCard('statSharing','Sharing enabled',s.sharingEnabled),
-          statCard('statAudit','Audit logs',s.auditLogs),
-          statCard('statCategories','Categories',s.categories),
-          statCard('statSockets','Socket clients',s.socketClients),
-        ].join('');
-        if (s.pendingUsers > 0) {
-          msg.innerHTML = `<b>${s.pendingUsers} user(s) awaiting approval.</b> Open <a href="/admin/users">Users</a> and set the Approval filter to Pending.`;
-          msg.className = 'notice warn';
-        }
-        const roleBox = $('#usersByRole');
-        roleBox.innerHTML = (s.usersByRole||[]).map(r=>`<div class="row" style="justify-content:space-between"><span>${esc(r.role)}</span><span class="badge">${r.count}</span></div>`).join('') || '<span class="muted">No role data.</span>';
+        await loadPending();
+        await loadStats();
         const a = await api('/api/v1/audit?limit=10');
         $('#recentAudit').innerHTML = (a.data.items||[]).map(i=>{
           const actor = i.actor_name || i.actor_email || 'system';
-          return `<div class="row" style="justify-content:space-between"><div><div>${esc(i.action)}</div><div class="muted" style="font-size:12px">${esc(i.target_type||'')}${i.target_id?` #${esc(i.target_id)}`:''} &middot; ${esc(i.created_at)}</div></div><div class="muted" style="font-size:12px">${esc(actor)}</div></div>`;
+          const when = IIUC.relativeTime(i.created_at) || '';
+          const title = IIUC.humanTime(i.created_at) || i.created_at || '';
+          return `<div class="row" style="justify-content:space-between"><div><div>${esc(humanAction(i.action))}</div><div class="muted" style="font-size:12px">${esc(i.target_type||'')}${i.target_id?` #${esc(i.target_id)}`:''} · <span title="${esc(title)}">${esc(when)}</span></div></div><div class="muted" style="font-size:12px">${esc(actor)}</div></div>`;
         }).join('') || '<span class="muted">No audit events.</span>';
       } catch(e){ show(e.message,'status error'); }
     }

@@ -26,101 +26,23 @@
       </aside>
       <main class="app-main">
         <section class="card">
-          <p class="eyebrow">Your account</p>
-          <h2>Settings</h2>
-          <div id="stNotice" aria-live="polite"></div>
-          <div class="stack">
-            <div class="row"><span class="label">Display name</span><span id="stAccountName">Loading…</span></div>
-            <div class="row"><span class="label">Email</span><span id="stAccountEmail">Loading…</span></div>
-            <div class="row"><span class="label">Role</span><span id="stAccountRole">Loading…</span></div>
-          </div>
-          <p class="muted">Account details are managed by an administrator. See <a id="stProfileLink" href="/profile">your profile</a>.</p>
-        </section>
-        <section class="card" aria-labelledby="stShareTitle">
-          <h3 id="stShareTitle">Location sharing</h3>
-          <div class="row">
-            <span id="stShareBadge" class="badge warn">Sharing off</span>
-          </div>
-          <p id="stShareText" class="muted">Only you can see your location</p>
-          <div class="actions">
-            <a id="stLiveLink" class="button secondary" href="/live-location">Manage live location</a>
-            <button id="stStop" class="button danger" type="button" disabled>Stop sharing</button>
-          </div>
-          <p class="muted">Start, pause, and change who can see you from the Live Location page. Use Stop sharing here to end sharing at any time.</p>
+          <p class="muted">Account settings moved to Profile.</p>
+          <p><a href="/profile">Go to Profile</a></p>
         </section>
       </main>
     </div>
     <footer class="app-footer"><span>&copy; <span data-app-name>IIUC Live Campus Map</span></span><span>Base map data &copy; OpenStreetMap contributors.</span></footer>
   </div>
-  <script src="../js/config.js"></script><script src="../js/sharing.js"></script><script src="../js/app.js"></script>
+  <script src="../js/config.js"></script><script src="../js/app.js"></script>
   <script>
     (async () => {
-      const $id = (id) => document.getElementById(id);
-      const noticeEl = $id('stNotice');
-      const setNotice = (type, message) => { if (window.IIUC?.setNotice) IIUC.setNotice(noticeEl, type, message); else noticeEl.innerHTML = message ? `<div class="notice ${type}">${IIUC.esc(message)}</div>` : ''; };
       document.getElementById('logoutBtn')?.addEventListener('click', async () => {
         try { await IIUC.api('/api/v1/auth/logout', { method: 'POST' }); } catch (_) {}
         location.href = IIUC.appUrl('/login');
       });
-
-      let shell;
-      try { shell = await IIUC.renderShell({ requireAuth: true }); }
-      catch (e) {
-        setNotice('error', 'Could not load your session. Please sign in again.');
-        $id('stAccountName').textContent = 'Unavailable';
-        $id('stAccountEmail').textContent = 'Unavailable';
-        $id('stAccountRole').textContent = 'Unavailable';
-        $id('stShareText').textContent = 'Sharing status unavailable.';
-        return;
-      }
+      const shell = await IIUC.renderShell({ requireAuth: true });
       if (shell?.redirected) return;
-      const me = shell.user;
-      // Admins keep their own settings here too; only /dashboard redirects admins away.
-      if (!me) {
-        setNotice('error', 'Your session could not be loaded. Please sign in again.');
-        return;
-      }
-      $id('stAccountName').textContent = me.display_name || '—';
-      $id('stAccountEmail').textContent = me.email || '—';
-      $id('stAccountRole').textContent = me.role || '—';
-      $id('stProfileLink').href = IIUC.appUrl('/profile');
-      $id('stLiveLink').href = IIUC.appUrl('/live-location');
-
-      let currentPrefs = null;
-      async function loadStatus() {
-        const res = await IIUC.api('/api/v1/location/status');
-        const prefs = (res && res.data && res.data.prefs) || null;
-        currentPrefs = prefs;
-        const info = IIUCSharing.stateInfo(prefs, IIUC.humanTime);
-        const badge = $id('stShareBadge');
-        badge.className = info.badgeClass;
-        badge.textContent = info.badgeText;
-        $id('stShareText').textContent = info.sentence;
-        $id('stStop').disabled = !(info.state === 'sharing' || info.state === 'paused');
-        return prefs;
-      }
-
-      $id('stStop').addEventListener('click', async () => {
-        $id('stStop').disabled = true;
-        try {
-          await IIUC.api('/api/v1/location/stop', { method: 'POST' });
-          await loadStatus();
-          setNotice('success', 'Sharing stopped.');
-        } catch (e) {
-          setNotice('error', e.message || 'Could not stop sharing.');
-          const info = IIUCSharing.stateInfo(currentPrefs, IIUC.humanTime);
-          $id('stStop').disabled = !(info.state === 'sharing' || info.state === 'paused');
-        }
-      });
-
-      try {
-        await loadStatus();
-      } catch (e) {
-        setNotice('error', 'Could not load your sharing status. Please try again.');
-        $id('stShareBadge').textContent = 'Sharing off';
-        $id('stShareText').textContent = 'Sharing status unavailable.';
-        $id('stStop').disabled = true;
-      }
+      location.replace(IIUC.appUrl('/profile'));
     })();
   </script>
 </body>

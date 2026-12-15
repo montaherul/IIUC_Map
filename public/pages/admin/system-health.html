@@ -15,7 +15,7 @@
   <div class="app-shell">
     <header class="admin-header">
       <h1>Admin &middot; System health</h1>
-      <div class="admin-session" id="session">checking&hellip;</div>
+      <div class="admin-session" id="session" hidden>checking&hellip;</div>
       <div class="admin-actions">
         <nav id="app-nav" class="app-nav" aria-label="Primary"><a href="/">View site</a><a href="/admin/dashboard">Dashboard</a><a href="/map">Map</a><a href="/map3d">3D Map</a></nav><button id="logout">Logout</button>
       </div>
@@ -39,7 +39,6 @@
         <p id="msg" class="status"></p>
         <button class="secondary" id="btnRefresh">Refresh</button>
         <div class="health-grid" id="healthGrid"></div>
-        <p id="healthRaw" class="muted" style="font-size:12px;max-width:900px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></p>
       </main>
     </div>
     <footer class="admin-footer">IIUC Live Campus Map &middot; Admin</footer>
@@ -65,16 +64,19 @@
     async function loadHealth(){
       const d = await api('/api/v1/admin/system-health');
       const h = d.data.health || d.data;
-      $('#healthGrid').innerHTML = [
+      const cards = [
         healthCard('Overall', h.status === 'ok' ? 'ok' : h.status === 'degraded' ? 'warn' : 'err', h.status),
-        healthCard('Database', h.db.status, h.db.status + (h.db.latencyMs != null ? ` &middot; ${h.db.latencyMs}ms` : '')),
-        healthCard('Sockets', h.socket.status, h.socket.status + ` (${h.socket.clients} clients)`),
-        healthCard('Uptime', 'ok', Math.floor(h.uptimeSeconds / 3600) + 'h ' + Math.floor((h.uptimeSeconds % 3600) / 60) + 'm'),
-        healthCard('Version', 'ok', h.version),
-        healthCard('Last backup', h.lastBackup ? 'ok' : 'warn', h.lastBackup || 'none recorded'),
-        healthCard('Checked', 'ok', h.checkedAt),
-      ].join('');
-      $('#healthRaw').textContent = 'Raw: ' + JSON.stringify(h);
+      ];
+      if (h.db) cards.push(healthCard('Database', h.db.status, h.db.status + (h.db.latencyMs != null ? ` · ${h.db.latencyMs}ms` : '')));
+      if (h.socket) cards.push(healthCard('Sockets', h.socket.status, h.socket.status + ` (${h.socket.clients} clients)`));
+      if (h.uptimeSeconds != null && Number(h.uptimeSeconds) !== 0){
+        cards.push(healthCard('Uptime', 'ok', Math.floor(h.uptimeSeconds / 3600) + 'h ' + Math.floor((h.uptimeSeconds % 3600) / 60) + 'm'));
+      }
+      if (h.version != null) cards.push(healthCard('Version', 'ok', h.version));
+      cards.push(healthCard('Last backup', h.lastBackup ? 'ok' : 'warn', h.lastBackup || 'none recorded'));
+      const checkedText = h.checkedAt ? (IIUC.relativeTime(h.checkedAt) || h.checkedAt) : '';
+      cards.push(healthCard('Checked', 'ok', checkedText));
+      $('#healthGrid').innerHTML = cards.join('');
       $('#msg').textContent = '';
     }
     function healthCard(label, cls, value){

@@ -25,89 +25,159 @@
         <button id="logoutBtn" class="button secondary" type="button">Logout</button>
       </aside>
       <main class="app-main">
-        <section class="card">
+        <section class="card" aria-labelledby="pfAccountTitle">
           <p class="eyebrow">Your account</p>
-          <h2>Profile</h2>
-          <p class="muted">Your IIUC Live Campus Map account details, as returned by your signed-in session.</p>
+          <h2 id="pfAccountTitle">Profile</h2>
           <div id="pfNotice" aria-live="polite"></div>
-          <div class="stack">
-            <div class="row"><span class="label">Display name</span><span id="pfName">Loading…</span></div>
-            <div class="row"><span class="label">Email</span><span id="pfEmail">Loading…</span></div>
-            <div class="row"><span class="label">Role</span><span id="pfRole"><span class="badge">Loading…</span></span></div>
-            <div class="row" id="pfApprovalRow" hidden><span class="label">Approval status</span><span id="pfApproval"></span></div>
-            <div class="row" id="pfActiveRow" hidden><span class="label">Account state</span><span id="pfActive"></span></div>
-            <div class="row" id="pfMemberSinceRow" hidden><span class="label">Member since</span><span id="pfMemberSince"></span></div>
-          </div>
-          <p class="muted">Account details are managed by an administrator.</p>
+          <p><span class="muted">Display name:</span> <span id="pfName">Loading…</span></p>
+          <p><span class="muted">Email:</span> <span id="pfEmail">Loading…</span></p>
+          <p><span class="muted">Role:</span> <span id="pfRole">Loading…</span></p>
+          <p id="pfApprovalRow" hidden><span class="muted">Approval:</span> <span id="pfApproval"></span></p>
+          <p id="pfActiveRow" hidden><span class="muted">Account:</span> <span id="pfActive"></span></p>
         </section>
+
+        <section class="card" aria-labelledby="pfSecurityTitle">
+          <h3 id="pfSecurityTitle">Security</h3>
+          <p class="muted">Password changes aren't available yet. Ask an administrator to reset your password.</p>
+        </section>
+
+        <section class="card" aria-labelledby="pfShareTitle">
+          <div class="spread">
+            <h3 id="pfShareTitle">Location sharing</h3>
+            <span id="pfShareBadge" class="badge warn">Loading…</span>
+          </div>
+          <p id="pfShareText" class="muted">Loading…</p>
+          <div id="pfShareNotice" aria-live="polite"></div>
+          <div class="actions">
+            <a id="pfManageShare" class="button primary" href="/live-location">Manage live location</a>
+            <button id="pfStopShare" class="button secondary" type="button" hidden>Stop sharing</button>
+          </div>
+        </section>
+
         <section class="card" aria-labelledby="pfLinksTitle">
           <h3 id="pfLinksTitle">Quick links</h3>
-          <div class="grid">
-            <div><a id="pfDashboardLink" class="button primary" href="/dashboard">Dashboard</a></div>
-            <div><a id="pfMapLink" class="button secondary" href="/map">Map</a></div>
-            <div><a id="pfLiveLink" class="button secondary" href="/live-location">Live Location</a></div>
-            <div><a id="pfSettingsLink" class="button secondary" href="/settings">Settings</a></div>
+          <div class="actions">
+            <a id="pfMapLink" class="button secondary" href="/map">Map</a>
+            <a id="pfMap3dLink" class="button secondary" href="/map3d">3D Map</a>
+            <a id="pfDashboardLink" class="button primary" href="/dashboard">Dashboard</a>
           </div>
         </section>
       </main>
     </div>
     <footer class="app-footer"><span>&copy; <span data-app-name>IIUC Live Campus Map</span></span><span>Base map data &copy; OpenStreetMap contributors.</span></footer>
   </div>
-  <script src="../js/config.js"></script><script src="../js/app.js"></script>
+  <script src="../js/config.js"></script><script src="../js/sharing.js"></script><script src="../js/app.js"></script>
   <script>
     (async () => {
-      const noticeEl = document.getElementById('pfNotice');
-      const setNotice = (type, message) => { if (window.IIUC?.setNotice) IIUC.setNotice(noticeEl, type, message); else { noticeEl.innerHTML = message ? `<div class="notice ${type}">${IIUC.esc(message)}</div>` : ''; } };
+      const $id = (id) => document.getElementById(id);
+      const setNotice = (el, type, message) => { if (window.IIUC && IIUC.setNotice) IIUC.setNotice(el, type, message); else el.innerHTML = message ? '<div class="notice ' + type + '">' + IIUC.esc(message) + '</div>' : ''; };
+      function showErrorWithRetry(container, message, retryFn) {
+        if (!container) return;
+        container.innerHTML = '';
+        const box = document.createElement('div');
+        box.className = 'notice error';
+        const text = document.createElement('span');
+        text.textContent = message;
+        const retry = document.createElement('a');
+        retry.href = '#';
+        retry.textContent = 'Try again';
+        retry.addEventListener('click', (e) => { e.preventDefault(); retryFn(); });
+        box.append(text, document.createTextNode(' '), retry);
+        container.appendChild(box);
+      }
+      function markUnavailable() {
+        $id('pfName').textContent = 'Unavailable';
+        $id('pfEmail').textContent = 'Unavailable';
+        $id('pfRole').textContent = 'Unavailable';
+        $id('pfShareBadge').textContent = 'Sharing unavailable';
+        $id('pfShareText').textContent = 'Sharing status unavailable.';
+        $id('pfStopShare').hidden = true;
+      }
+
       document.getElementById('logoutBtn')?.addEventListener('click', async () => {
         try { await IIUC.api('/api/v1/auth/logout', { method: 'POST' }); } catch (_) {}
         location.href = IIUC.appUrl('/login');
       });
+
       let shell;
       try {
         shell = await IIUC.renderShell({ requireAuth: true });
       } catch (e) {
-        setNotice('error', 'Could not load your session. Please sign in again.');
-        document.getElementById('pfName').textContent = 'Unavailable';
-        document.getElementById('pfEmail').textContent = 'Unavailable';
-        document.getElementById('pfRole').textContent = 'Unavailable';
+        setNotice($id('pfNotice'), 'error', 'Could not load your session. Please sign in again.');
+        markUnavailable();
         return;
       }
       if (shell?.redirected) return;
-      const me = shell.user;
-      // Admins keep their own profile here too; only /dashboard redirects admins away.
+      const me = shell?.user;
       if (!me) {
-        setNotice('error', 'Your session could not be loaded. Please sign in again.');
-        document.getElementById('pfName').textContent = 'Unavailable';
-        document.getElementById('pfEmail').textContent = 'Unavailable';
-        document.getElementById('pfRole').textContent = 'Unavailable';
+        setNotice($id('pfNotice'), 'error', 'Your session could not be loaded. Please sign in again.');
+        markUnavailable();
         return;
       }
-      setNotice('info', '');
-      document.getElementById('pfName').textContent = me.display_name || '—';
-      document.getElementById('pfEmail').textContent = me.email || '—';
-      document.getElementById('pfRole').textContent = me.role || '—';
-      // approval_status / is_active are part of the /auth/me safe user; guard anyway.
+
+      $id('pfName').textContent = me.display_name || '—';
+      $id('pfEmail').textContent = me.email || '—';
+      $id('pfRole').textContent = me.role || '—';
       if (me.approval_status != null && me.approval_status !== '') {
-        document.getElementById('pfApprovalRow').hidden = false;
+        $id('pfApprovalRow').hidden = false;
         const approved = me.approval_status === 'approved';
-        document.getElementById('pfApproval').innerHTML = `<span class="badge ${approved ? 'ok' : 'warn'}">${IIUC.esc(me.approval_status)}</span>`;
+        $id('pfApproval').innerHTML = '<span class="badge ' + (approved ? 'ok' : 'warn') + '">' + IIUC.esc(me.approval_status) + '</span>';
       }
       if (me.is_active != null) {
-        document.getElementById('pfActiveRow').hidden = false;
-        document.getElementById('pfActive').innerHTML = me.is_active
+        $id('pfActiveRow').hidden = false;
+        $id('pfActive').innerHTML = me.is_active
           ? '<span class="badge ok">Active</span>'
           : '<span class="badge err">Disabled</span>';
       }
-      // Member-since is only shown if the session payload ever includes it.
-      const memberSince = me.created_at || me.createdAt || null;
-      if (memberSince) {
-        document.getElementById('pfMemberSinceRow').hidden = false;
-        document.getElementById('pfMemberSince').textContent = IIUC.humanTime ? (IIUC.humanTime(memberSince) || String(memberSince)) : String(memberSince);
+      $id('pfMapLink').href = IIUC.appUrl('/map');
+      $id('pfMap3dLink').href = IIUC.appUrl('/map3d');
+      $id('pfDashboardLink').href = IIUC.appUrl(IIUC.roleHome(me));
+      $id('pfManageShare').href = IIUC.appUrl('/live-location');
+
+      async function loadStatus() {
+        const badge = $id('pfShareBadge');
+        const text = $id('pfShareText');
+        const stopBtn = $id('pfStopShare');
+        $id('pfShareNotice').innerHTML = '';
+        badge.className = 'badge warn';
+        badge.textContent = 'Loading…';
+        text.textContent = 'Loading…';
+        stopBtn.hidden = true;
+        try {
+          const res = await IIUC.api('/api/v1/location/status');
+          const prefs = (res && res.data && res.data.prefs) || null;
+          const info = IIUCSharing.stateInfo(prefs, IIUC.humanTime);
+          badge.className = info.badgeClass;
+          badge.textContent = info.badgeText;
+          text.textContent = info.sentence;
+          stopBtn.hidden = !(info.state === 'sharing' || info.state === 'paused');
+          stopBtn.disabled = false;
+          return info;
+        } catch (e) {
+          badge.className = 'badge warn';
+          badge.textContent = 'Sharing unavailable';
+          text.textContent = 'Sharing status unavailable.';
+          stopBtn.hidden = true;
+          showErrorWithRetry($id('pfShareNotice'), 'Could not load your sharing status. Please try again.', loadStatus);
+          return null;
+        }
       }
-      document.getElementById('pfDashboardLink').href = IIUC.appUrl(IIUC.roleHome(me));
-      document.getElementById('pfMapLink').href = IIUC.appUrl('/map');
-      document.getElementById('pfLiveLink').href = IIUC.appUrl('/live-location');
-      document.getElementById('pfSettingsLink').href = IIUC.appUrl('/settings');
+
+      $id('pfStopShare').addEventListener('click', async () => {
+        const btn = $id('pfStopShare');
+        btn.disabled = true;
+        try {
+          await IIUC.api('/api/v1/location/stop', { method: 'POST' });
+          await loadStatus();
+          if (window.IIUC && typeof IIUC.toast === 'function') IIUC.toast('Sharing stopped.', 'success');
+          else setNotice($id('pfShareNotice'), 'success', 'Sharing stopped.');
+        } catch (e) {
+          btn.disabled = false;
+          setNotice($id('pfShareNotice'), 'error', (e && e.message) || 'Could not stop sharing. Please try again.');
+        }
+      });
+
+      await loadStatus();
     })();
   </script>
 </body>
