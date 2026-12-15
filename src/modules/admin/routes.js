@@ -44,7 +44,7 @@ router.patch('/users/:id', asyncHandler(async (req, res) => {
 }));
 router.post('/users/:id/approve', asyncHandler(async (req, res) => send(res, await svc.approveUser(req.params.id, req.user.id))));
 router.post('/users/:id/reject', asyncHandler(async (req, res) => send(res, await svc.rejectUser(req.params.id, (req.body || {}).reason, req.user.id))));
-router.delete('/users/:id', asyncHandler(async (req, res) => send(res, await svc.setUserActive(req.params.id, false, req.user.id))));
+router.delete('/users/:id', asyncHandler(async (req, res) => send(res, await svc.deleteUser(req.params.id, req.user.id))));
 router.post('/users/:id/password-reset', asyncHandler(async (req, res) => {
   const r = await svc.resetUserPassword(req.params.id, req.user.id);
   if (r.notFound) return fail(res, 404, 'NOT_FOUND', 'User not found');

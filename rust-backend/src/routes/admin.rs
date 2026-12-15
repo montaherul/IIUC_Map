@@ -571,7 +571,35 @@ async fn delete_user(
 ) -> ApiResult<Json<Value>> {
     let actor = admin(&ext)?;
     let uid = parse_id(&id, "id")?;
-    set_user_active_inner(&state, uid, false, actor.id).await
+    if uid == actor.id {
+        return Err(ApiError::forbidden_message("Cannot delete own account"));
+    }
+    assert_not_last_admin(&state.db, uid, "delete").await?;
+    if get_user_row(&state.db, uid).await?.is_none() {
+        return Err(ApiError::not_found("User not found"));
+    }
+    // Hard delete with cleanup (markers.created_by is NOT NULL -> remove the
+    // user's markers; campus/audit references are nulled; sharing/audience
+    // rows go explicitly; sessions live in the separate session DB).
+    sqlx::query("DELETE FROM markers WHERE created_by=?")
+        .bind(uid).execute(&state.db).await.map_err(db_err)?;
+    sqlx::query("UPDATE campus_locations SET created_by=NULL WHERE created_by=?")
+        .bind(uid).execute(&state.db).await.map_err(db_err)?;
+    sqlx::query("UPDATE audit_logs SET actor_user_id=NULL WHERE actor_user_id=?")
+        .bind(uid).execute(&state.db).await.map_err(db_err)?;
+    sqlx::query("DELETE FROM location_audience_members WHERE user_id=? OR viewer_id=?")
+        .bind(uid).bind(uid).execute(&state.db).await.map_err(db_err)?;
+    sqlx::query("DELETE FROM live_locations WHERE user_id=?")
+        .bind(uid).execute(&state.db).await.map_err(db_err)?;
+    sqlx::query("DELETE FROM sharing_preferences WHERE user_id=?")
+        .bind(uid).execute(&state.db).await.map_err(db_err)?;
+    sqlx::query("DELETE FROM users WHERE id=?")
+        .bind(uid).execute(&state.db).await.map_err(db_err)?;
+    audit::write(&state.db, Some(actor.id), "user.delete", Some("user"), Some(&uid.to_string()), Some(json!({"deletedUserId": uid}))).await.map_err(audit_err)?;
+    sqlx::query("DELETE FROM rust_sessions WHERE user_id=?")
+        .bind(uid).execute(&state.session_db).await.map_err(db_err)?;
+    crate::services::locations::emit_location_removed(&state, uid, Some("deleted"));
+    Ok(ok(json!({"deleted": true, "id": uid})))
 }
 
 async fn reset_user_password(
