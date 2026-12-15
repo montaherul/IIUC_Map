@@ -223,19 +223,29 @@
       }],
     };
 
-    // Client-side basemaps appended to the server-provided list when missing
-    // (v3 Phase 1). carto-dark pairs with the dark theme; satellite is an
-    // explicit user choice that theme swaps never override.
+    // Canonical basemap list (identical in map3d.html). The retired
+    // watermarked dark basemap is dropped by rebuilding this exact list:
+    // server-provided entries win when present, client defaults fill gaps.
+    // esri-dark pairs with the dark theme; satellite is an explicit user
+    // choice that theme swaps never override.
     const TILE_CLIENT_PROVIDERS = [
-      { id: 'carto-dark', label: 'Dark map', urlTemplate: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', attribution: '&copy; OpenStreetMap contributors &copy; CARTO', minZoom: 0, maxZoom: 19, subdomains: 'abcd' },
-      { id: 'satellite', label: 'Satellite', urlTemplate: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attribution: 'Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics', minZoom: 0, maxZoom: 19 },
+      { id: 'osm-standard', label: 'OpenStreetMap Standard', urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors', minZoom: 0, maxZoom: 19, policyUrl: 'https://operations.osmfoundation.org/policies/tiles/', policySummary: 'Best-effort interactive use only. Requires a browser Referer and visible attribution.', requiresReferer: true },
+      { id: 'osm-de', label: 'OpenStreetMap Germany', urlTemplate: 'https://tile.openstreetmap.de/{z}/{x}/{y}.png', attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors', minZoom: 0, maxZoom: 19, policyUrl: 'https://www.openstreetmap.de/germanstyle/', policySummary: 'Non-commercial embedding with per-IP rate limiting. Keep attribution visible and avoid bulk or automated tile requests.', requiresReferer: false },
+      { id: 'esri-dark', label: 'Dark map', urlTemplate: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', attribution: 'Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics & GIS User Community', minZoom: 0, maxZoom: 19 },
+      { id: 'satellite', label: 'Satellite', urlTemplate: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attribution: 'Tiles © Esri — Source: Esri, i-cubed, Maxar, Earthstar Geographics', minZoom: 0, maxZoom: 19 },
     ];
+    const TILE_PROVIDER_ORDER = ['osm-standard', 'osm-de', 'esri-dark', 'satellite'];
 
     function mergeClientTileProviders(config) {
       if (!config || !Array.isArray(config.providers)) return config;
-      const ids = new Set(config.providers.map((provider) => provider.id));
-      TILE_CLIENT_PROVIDERS.forEach((provider) => {
-        if (!ids.has(provider.id)) config.providers.push(Object.assign({}, provider));
+      const byId = new Map();
+      config.providers.forEach((provider) => {
+        if (provider && provider.id && !byId.has(provider.id)) byId.set(provider.id, provider);
+      });
+      config.providers = TILE_PROVIDER_ORDER.map((id) => {
+        const existing = byId.get(id);
+        if (existing && existing.urlTemplate) return existing;
+        return Object.assign({}, TILE_CLIENT_PROVIDERS.find((provider) => provider.id === id));
       });
       return config;
     }
@@ -304,13 +314,13 @@
       try { fromUrl = new URL(location.href).searchParams.get('tiles'); } catch (_) {}
       if (fromUrl && tileProviderById(config, fromUrl)) return fromUrl;
       const stored = storageGet(TILE_PROVIDER_STORAGE_KEY);
-      // Stored theme-swappable ids (osm-standard/osm-de/carto-dark) follow the
-      // effective theme instead; stored non-swappable ids (e.g. satellite)
-      // are an explicit user choice and win.
-      const themeSwappable = ['osm-standard', 'osm-de', 'carto-dark'];
-      if (stored && !themeSwappable.includes(stored) && tileProviderById(config, stored)) return stored;
+      // Boot rule: a stored provider wins ONLY as an explicit non-theme
+      // choice (satellite / osm-de). Stored osm-standard / esri-dark (and any
+      // retired stored id, which no longer resolves to a provider above)
+      // follow the effective theme instead.
+      if ((stored === 'satellite' || stored === 'osm-de') && tileProviderById(config, stored)) return stored;
       const effective = (document.documentElement && document.documentElement.dataset && document.documentElement.dataset.theme) || null;
-      if (effective === 'dark' && tileProviderById(config, 'carto-dark')) return 'carto-dark';
+      if (effective === 'dark' && tileProviderById(config, 'esri-dark')) return 'esri-dark';
       if (effective === 'light' && tileProviderById(config, 'osm-standard')) return 'osm-standard';
       if (config.defaultProvider && tileProviderById(config, config.defaultProvider)) return config.defaultProvider;
       if (stored && tileProviderById(config, stored)) return stored;
@@ -358,7 +368,7 @@
         minZoom: provider.minZoom != null ? provider.minZoom : 0,
         maxZoom: provider.maxZoom != null ? provider.maxZoom : 19,
         attribution: provider.attribution,
-        subdomains: provider.subdomains || (provider.id === 'carto-dark' ? 'abcd' : undefined),
+        subdomains: provider.subdomains,
         // Request-reduction options: no retina duplication, no cache-busting,
         // no tile prefetching. Leaflet still honours provider cache headers.
         keepBuffer: 1,
@@ -391,8 +401,7 @@
 
       updateRetryVisibility();
       setTileStatus(
-        `Base map unavailable (${reason}). Showing the offline grid; campus overlays still work. ` +
-        'Choose another provider or press Retry tiles.',
+        'Map tiles are having trouble loading. Retry — showing the offline grid; campus overlays still work.',
         true
       );
     }
@@ -405,7 +414,7 @@
       if (tileState.failures >= threshold) {
         activateTileFallback(`${tileState.failures} tile errors`);
       } else {
-        setTileStatus(`Tile error ${tileState.failures}/${threshold}. If the base map stays blank, press Retry tiles.`, true);
+        setTileStatus('Map tiles are having trouble loading. Retry', true);
       }
     }
 
@@ -516,8 +525,8 @@
             || (document.documentElement && document.documentElement.dataset && document.documentElement.dataset.theme);
           if (!effective || !tileState.provider) return;
           const currentId = tileState.provider.id;
-          if (!['osm-standard', 'osm-de', 'carto-dark'].includes(currentId)) return;
-          const targetId = effective === 'dark' ? 'carto-dark' : 'osm-standard';
+          if (!['osm-standard', 'osm-de', 'esri-dark'].includes(currentId)) return;
+          const targetId = effective === 'dark' ? 'esri-dark' : 'osm-standard';
           if (currentId === targetId) return;
           const target = tileProviderById(tileState.config, targetId);
           // Layer-only swap: applyTileProvider never moves center/zoom.
