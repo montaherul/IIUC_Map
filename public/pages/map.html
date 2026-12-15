@@ -1011,6 +1011,51 @@
       return all;
     }
 
+    // Static-hosting fallback (e.g. GitHub Pages with no API server): draw
+    // campus geometry + directory from the bundled GeoJSON snapshot instead
+    // of leaving the map blank. Only used when both API endpoints fail.
+    async function fetchGeojsonCampusItems(filters) {
+      try {
+        const base = (window.IIUC && IIUC.apiUrl) ? IIUC.apiUrl('/api/v1/map/geojson') : '/api/v1/map/geojson';
+        const cred = (window.IIUC && IIUC.isCrossOriginApi && IIUC.isCrossOriginApi()) ? 'include' : 'same-origin';
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 8000);
+        let res;
+        try {
+          res = await fetch(base, { credentials: cred, signal: ctrl.signal });
+          if (!res.ok) res = await fetch(base + '.json', { credentials: cred, signal: ctrl.signal });
+        } finally { clearTimeout(timer); }
+        if (!res || !res.ok) return null;
+        const body = await res.json();
+        const gj = body && body.data && body.data.geojson;
+        if (!gj || !Array.isArray(gj.features)) return null;
+        let items = gj.features.map((f, idx) => {
+          const p = f.properties || {};
+          const c = firstCoordinateFromGeo(f.geometry);
+          return {
+            id: p.osmId || ('geo-' + idx),
+            name: p.name || '',
+            title: p.name || '',
+            category_name: p.category || '',
+            kind: p.kind || '',
+            source: p.source || '',
+            description: p.description || '',
+            is_verified: 1,
+            is_active: 1,
+            latitude: c ? c[0] : null,
+            longitude: c ? c[1] : null,
+            boundary_geojson: f.geometry ? JSON.stringify(f.geometry) : null,
+            geometry: f.geometry || null,
+          };
+        });
+        if (filters && filters.q) {
+          const needle = String(filters.q).trim().toLowerCase();
+          items = items.filter((i) => String(i.name || '').toLowerCase().includes(needle));
+        }
+        return items;
+      } catch (_) { return null; }
+    }
+
     async function fetchAllCampus(filters) {
       const candidates = campusEndpoint
         ? [campusEndpoint, ...CAMPUS_ENDPOINTS.filter((p) => p !== campusEndpoint)]
@@ -1027,6 +1072,8 @@
           if (campusEndpoint === path) campusEndpoint = null;
         }
       }
+      const geoItems = await fetchGeojsonCampusItems(filters);
+      if (geoItems && geoItems.length) return geoItems;
       throw lastError || new Error('Campus data endpoint is unavailable.');
     }
 
