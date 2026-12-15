@@ -345,6 +345,30 @@ async function loginAs(port, email, password) {
     assert.strictEqual(newLogin.status, 200, JSON.stringify(newLogin.body));
   });
 
+  await test('admin delete-user: hard delete removes account (login fails, user gone), own account protected', async () => {
+    const uid = await seedUser({ email: 'delete-me@iiuc.test', password: 'Password123!', display_name: 'DeleteMe', role: 'student' });
+    const victimCookie = await loginAs(port, 'delete-me@iiuc.test', 'Password123!');
+    const adminCookie = await loginAs(port, 'admin@iiuc.test', 'Password123!');
+
+    const adminMe = await jsonReq(port, 'GET', '/api/v1/auth/me', null, adminCookie);
+    assert.strictEqual(adminMe.status, 200, JSON.stringify(adminMe.body));
+    const own = await jsonReq(port, 'DELETE', `/api/v1/admin/users/${adminMe.body.data.user.id}`, null, adminCookie);
+    assert.strictEqual(own.status, 403, 'admin cannot delete own account');
+
+    const del = await jsonReq(port, 'DELETE', `/api/v1/admin/users/${uid}`, null, adminCookie);
+    assert.strictEqual(del.status, 200, JSON.stringify(del.body));
+    assert.strictEqual(del.body.data.deleted, true);
+
+    const gone = await jsonReq(port, 'GET', `/api/v1/admin/users/${uid}`, null, adminCookie);
+    assert.strictEqual(gone.status, 404, 'deleted user should be gone');
+
+    const relogin = await jsonReq(port, 'POST', '/api/v1/auth/login', { email: 'delete-me@iiuc.test', password: 'Password123!' });
+    assert.strictEqual(relogin.status, 401, 'deleted user cannot log in');
+
+    const stale = await jsonReq(port, 'GET', '/api/v1/auth/me', null, victimCookie);
+    assert.strictEqual(stale.status, 401, 'deleted user session should be invalid');
+  });
+
   await new Promise((resolve) => server.close(resolve));
   try { db.close(); } catch {}
   const failed = results.filter((r) => !r.ok);

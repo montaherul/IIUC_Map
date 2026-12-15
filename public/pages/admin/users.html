@@ -130,6 +130,7 @@
           : '';
         const isMe = meId != null && String(u.id) === String(meId);
         const ownAttrs = isMe ? ' disabled title="You can\'t deactivate your own account"' : '';
+        const ownDelAttrs = isMe ? ' disabled title="You can\'t delete your own account"' : '';
         const testBadge = isTestUser(u) ? ' <span class="badge warn">Test</span>' : '';
         return `<tr>
           <td><code>${esc(u.email)}</code>${testBadge}</td>
@@ -145,7 +146,7 @@
             <button class="secondary roleSave">Save role</button>
             <button class="secondary toggleBtn"${ownAttrs}>${active?'Deactivate':'Activate'}</button>
             <button class="secondary resetBtn">Reset password</button>
-            <button class="danger delBtn"${ownAttrs}>Delete</button>
+            <button class="danger delBtn"${ownDelAttrs}>Delete</button>
             </div></details>
           </td>
         </tr>`;
@@ -206,10 +207,10 @@
           } catch(e){ show(e.message,'status error'); }
         };
         row.querySelector('.delBtn').onclick = async ()=>{
-          if (!(await IIUC.confirmAction(`Deactivate ${u.email}?`, 'Delete'))) return;
+          if (!(await IIUC.confirmAction(`Delete ${u.email}? This cannot be undone.`, 'Delete'))) return;
           try{
             await api(`/api/v1/admin/users/${id}`,{method:'DELETE'});
-            await loadUsers(); show('User deactivated.','status ok'); IIUC.toast('User deactivated.', 'success');
+            await loadUsers(); show('User deleted.','status ok'); IIUC.toast('User deleted.', 'success');
           } catch(e){ show(e.message,'status error'); }
         };
       });

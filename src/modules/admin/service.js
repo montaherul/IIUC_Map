@@ -232,6 +232,30 @@ async function setUserActive(id, active, actorId) {
   return { item: await getUser(uid) };
 }
 
+// Hard delete (DELETE /users/:id). Deactivate stays available via PATCH
+// isActive=false; DELETE removes the account row with dependent cleanup:
+// the user's markers are removed, campus/audit creator references are
+// nulled, sharing/audience rows are deleted. Own-account and last-admin
+// deletions are refused.
+async function deleteUser(id, actorId) {
+  const uid = validateId(id);
+  const target = await get('SELECT id FROM users WHERE id=?', [uid]);
+  if (!target) return { notFound: true };
+  if (Number(uid) === Number(actorId)) return { forbidden: true, message: 'Cannot delete own account' };
+  const guard = await assertNotLastAdmin(uid, 'delete');
+  if (guard && guard.forbidden) return guard;
+  await run('DELETE FROM markers WHERE created_by=?', [uid]);
+  await run("DELETE FROM campus_aliases WHERE entity_type='marker' AND entity_id=?", [uid]).catch(() => {});
+  await run('UPDATE campus_locations SET created_by=NULL WHERE created_by=?', [uid]);
+  await run('UPDATE audit_logs SET actor_user_id=NULL WHERE actor_user_id=?', [uid]);
+  await run('DELETE FROM location_audience_members WHERE user_id=? OR viewer_id=?', [uid, uid]).catch(() => {});
+  await run('DELETE FROM live_locations WHERE user_id=?', [uid]);
+  await run('DELETE FROM sharing_preferences WHERE user_id=?', [uid]);
+  await run('DELETE FROM users WHERE id=?', [uid]);
+  await audit.log(actorId, 'user.delete', 'user', uid, { deletedUserId: uid });
+  return { deleted: true };
+}
+
 async function setUserRole(id, roleName, actorId) {
   const uid = validateId(id);
   const target = await getUser(uid);
@@ -502,7 +526,7 @@ async function listAudit(query) { return audit.list(query); }
 
 module.exports = {
   stats, listUsers, getUser, createUser, updateUserDetails, resetUserPassword,
-  approveUser, rejectUser, setUserActive, setUserRole,
+  approveUser, rejectUser, setUserActive, setUserRole, deleteUser,
   listCampus, saveCampus, removeCampus,
   listCategories, saveCategory, removeCategory,
   listMarkers, getMarker, updateMarker, deactivateMarker, markMarkerActive,
