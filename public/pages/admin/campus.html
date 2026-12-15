@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   
-<script>(function(){try{var t=localStorage.getItem('iiuc-theme');if(t!=='light'&&t!=='dark'&&t!=='system')t='system';var e=t==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;document.documentElement.dataset.theme=e;document.documentElement.style.colorScheme=e;}catch(_){document.documentElement.dataset.theme='dark';}})();</script>
+<script>(function(){try{document.documentElement.classList.add('shell-loading');setTimeout(function(){document.documentElement.classList.remove('shell-loading')},2500);var t=localStorage.getItem('iiuc-theme');if(t!=='light'&&t!=='dark'&&t!=='system')t='system';var e=t==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;document.documentElement.dataset.theme=e;document.documentElement.style.colorScheme=e;}catch(_){document.documentElement.dataset.theme='dark';}})();</script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../../css/app.css" />
   <link rel="stylesheet" href="../../css/atlas.css" />
@@ -68,7 +68,6 @@
             <thead><tr><th class="place-select-col"><input type="checkbox" id="placeSelectAll" class="place-select-all" aria-label="Select all places on this page" /></th><th>Place</th><th>Category</th><th>Directory</th><th>Verified</th><th>Active</th><th>Coordinates</th><th>Actions</th></tr></thead>
             <tbody id="campusList"></tbody>
           </table></div>
-          <p class="muted" style="font-size:12px;margin:8px 0 0">Hiding a place removes it from the student directory; its outline stays on the map.</p>
           <div class="row" style="margin-top:8px;gap:8px">
             <button id="campusPrev" disabled>Prev</button>
             <span id="campusPageInfo" class="muted"></span>
@@ -122,13 +121,18 @@
         await loadCampus();
       } catch(e){ location.href='/login?next=/admin/campus'; }
     }
+    const STUDENT_CATEGORY_OPTIONS = ['Academic buildings', 'Library & study', 'Worship & landmarks', 'Halls & residence', 'Food & shops', 'Sports & outdoors', 'Roads & getting around', 'Admin & services'];
     async function loadCategories(){
       const d = await api('/api/v1/categories?includeInactive=1');
       categories = (d.data.items||[]).filter(c=>c.kind==='campus');
       const sel = $('#campusForm [name="categoryId"]');
       const fsel = $('#fCat');
       sel.innerHTML = '<option value="">None</option>' + categories.map(c=>`<option value="${c.id}">${esc(c.name)}${!c.is_active?' (inactive)':''}</option>`).join('');
-      fsel.innerHTML = '<option value="">All categories</option>' + categories.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
+      // Filter taxonomy aligns with the student directory: client-side filter
+      // by IIUCPlaces.studentCategory(row) (see getFilteredCampus), not by API category id.
+      const prevCat = fsel ? fsel.value : '';
+      fsel.innerHTML = '<option value="">All categories</option>' + STUDENT_CATEGORY_OPTIONS.map(name=>`<option value="${esc(name)}">${esc(name)}</option>`).join('');
+      if (prevCat && STUDENT_CATEGORY_OPTIONS.includes(prevCat)) fsel.value = prevCat;
     }
     function fillForm(item){
       const f = $('#campusForm');
@@ -150,6 +154,10 @@
     }
     function getFilteredCampus(){
       let rows = campusRows;
+      const studentCat = $('#fCat') ? $('#fCat').value : '';
+      if (studentCat){
+        rows = rows.filter(i=> window.IIUCPlaces ? IIUCPlaces.studentCategory(i) === studentCat : (i._studentCategory || i.category) === studentCat);
+      }
       if (quickFilter === 'notdir'){
         rows = rows.filter(i=>!(window.IIUCPlaces && IIUCPlaces.isDirectoryPlace(i)));
       } else if (quickFilter === 'unnamed'){
@@ -294,7 +302,7 @@
     async function loadCampus(){
       const params = new URLSearchParams();
       if ($('#fQ').value) params.set('q', $('#fQ').value);
-      if ($('#fCat').value) params.set('categoryId', $('#fCat').value);
+      // Student category filter is client-side (getFilteredCampus); do not send categoryId.
       if ($('#fVerified').checked) params.set('verifiedOnly', '1');
       if ($('#fInactive').checked) params.set('active', 'all');
       params.set('limit', '500');
@@ -334,6 +342,7 @@
     });
     $('#campusPrev').onclick = ()=>{ if (campusPage > 1){ campusPage -= 1; renderCampus(); } };
     $('#campusNext').onclick = ()=>{ campusPage += 1; renderCampus(); };
+    $('#fCat').onchange = ()=>{ campusPage = 1; renderCampus(); };
     $('#filterForm').onsubmit = async (e)=>{ e.preventDefault(); await loadCampus(); };
     $('#fRefresh').onclick = async ()=>{ await loadCampus(); };
     $('#logout').onclick = async ()=>{ try{ await api('/api/v1/auth/logout',{method:'POST'}); location.href=(window.IIUC&&IIUC.appUrl?IIUC.appUrl('/login'):'/login'); } catch(e){ show(e.message,'status error'); } };

@@ -256,6 +256,53 @@ pub async fn destroy_session(state: &Arc<AppState>, token: &str) -> ApiResult<()
     Ok(())
 }
 
+/// Delete every session for `user_id` except `current_token` (all of them
+/// when no current token is supplied, e.g. a password change without a cookie).
+pub async fn destroy_other_sessions(
+    state: &Arc<AppState>,
+    user_id: i64,
+    current_token: Option<&str>,
+) -> ApiResult<()> {
+    ensure_session_table(state)
+        .await
+        .map_err(|error| db_error(state, error))?;
+    match current_token {
+        Some(token) => {
+            sqlx::query("DELETE FROM rust_sessions WHERE user_id = ? AND id <> ?")
+                .bind(user_id)
+                .bind(token)
+                .execute(&state.session_db)
+                .await
+                .map_err(|error| db_error(state, error))?;
+        }
+        None => {
+            sqlx::query("DELETE FROM rust_sessions WHERE user_id = ?")
+                .bind(user_id)
+                .execute(&state.session_db)
+                .await
+                .map_err(|error| db_error(state, error))?;
+        }
+    }
+    Ok(())
+}
+
+/// `UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?`.
+pub async fn update_user_password_hash(
+    db: &SqlitePool,
+    user_id: i64,
+    password_hash: &str,
+    now: &str,
+) -> ApiResult<()> {
+    sqlx::query("UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?")
+        .bind(password_hash)
+        .bind(now)
+        .bind(user_id)
+        .execute(db)
+        .await
+        .map_err(|error| ApiError::internal(error.to_string()))?;
+    Ok(())
+}
+
 /// Build a full `Set-Cookie` value, matching `express-session`'s cookie config.
 pub fn build_cookie(config: &Config, token: &str, clear: bool) -> String {
     let max_age = if clear { 0 } else { 8 * 60 * 60 };
