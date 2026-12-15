@@ -18,110 +18,135 @@
     <header class="app-header"><div class="brand"><h1 id="app-name">IIUC Live Campus Map</h1></div><nav id="app-nav" class="app-nav" aria-label="Primary"></nav><span id="session" class="status" hidden></span></header>
     <div class="app-body">
       <aside class="app-sidebar map-shell-sidebar" data-shell-sidebar aria-label="Navigation"><nav id="side-nav" class="side-nav" aria-label="Primary"></nav><div class="spacer"></div><button id="logout" class="button secondary" type="button">Logout</button></aside>
-      <section class="map-panel" id="mapPanel" aria-label="Campus panel">
-        <div class="map-panel-head">
-          <h2>Campus panel</h2>
-          <button id="panelSheetBtn" class="button secondary" type="button" aria-expanded="false" aria-controls="mapPanel">Expand panel</button>
-        </div>
-        <div class="map-panel-scroll">
-          <div class="panel-section">
-            <div class="panel-fields">
-              <label>Search <input id="q" placeholder="Search campus/markers" /></label>
-              <label>Campus category <select id="campusCategory" aria-label="Campus category"><option value="">All campus categories</option></select></label>
-              <label>Marker category <select id="markerCategory" aria-label="Marker category"><option value="">All marker categories</option></select></label>
-              <label class="check-label"><input type="checkbox" id="verifiedOnly" /> Verified only</label>
-            </div>
-            <div class="panel-actions">
-              <button id="refresh" class="primary" type="button">Apply filters</button>
-              <button id="myLoc" class="secondary" type="button">My location</button>
-              <button id="clearFilters" class="secondary" type="button">Clear</button>
-            </div>
-          </div>
-          <div class="panel-section">
-            <div class="layer-toggles" aria-label="Campus layer toggles">
-              <strong>Layers:</strong>
-              <label><input type="checkbox" id="layerBuildings" checked /> Buildings <span class="layer-count" id="countBuildings">(0)</span></label>
-              <label><input type="checkbox" id="layerRoads" checked /> Roads <span class="layer-count" id="countRoads">(0)</span></label>
-              <label><input type="checkbox" id="layerPois" checked /> POIs <span class="layer-count" id="countPois">(0)</span></label>
-              <label><input type="checkbox" id="layerMarkers" checked /> Markers</label>
-              <label><input type="checkbox" id="layerLive" checked /> Live users</label>
-            </div>
-            <details class="map-legend" aria-label="Map legend">
-              <summary>Legend <span class="legend-item campus-summary" id="campusSummary">0 campus features</span></summary>
-              <div class="legend-items">
-                <span class="legend-item"><span class="legend-swatch swatch-building"></span>Building</span>
-                <span class="legend-item"><span class="legend-swatch swatch-poi"></span>POI</span>
-                <span class="legend-item"><span class="legend-line"></span>Road/path</span>
-                <span class="legend-item"><span class="legend-line legend-line--boundary"></span>Campus boundary</span>
-                <span class="legend-item"><span class="legend-swatch swatch-marker"></span>Marker</span>
-                <span class="legend-item"><span class="legend-swatch swatch-live"></span>Live user</span>
-              </div>
-            </details>
-          </div>
-          <div class="panel-section">
-            <h3>Campus locations</h3><div id="campusCount" class="status"></div><div id="campusList" class="list"></div>
-          </div>
-          <div class="panel-section">
-            <h3>Markers</h3><div id="markerCount" class="status"></div><div id="markerList" class="list"></div>
-            <form id="markerForm" class="marker-form">
-              <label>Marker title <input name="title" placeholder="Marker title" required /></label>
-              <label>Description <input name="description" placeholder="Description" /></label>
-              <label>Category <select name="categoryId" id="markerFormCategory" aria-label="Marker category"><option value="">No category</option></select></label>
-              <label>Latitude (click map) <input name="latitude" placeholder="Lat (click map)" required /></label>
-              <label>Longitude (click map) <input name="longitude" placeholder="Lng (click map)" required /></label>
-              <button class="primary" type="submit">Add marker</button>
-            </form>
-          </div>
-          <div class="panel-section">
-            <h3>Live users</h3><div id="liveList" class="list"></div>
-          </div>
-        </div>
-      </section>
       <div class="map-workspace">
-        <div class="live-sharing-bar">
-          <label class="consent-label"><input id="locConsent" type="checkbox" /> I consent to share my current GPS location</label>
-          <label>Audience
-            <select id="locAudience" aria-label="Location sharing audience">
-              <option value="all_authenticated">All authenticated users</option>
-              <option value="students">Students/teachers/admin</option>
-              <option value="teachers">Teachers/admin</option>
-              <option value="selected">Selected people only</option>
-            </select>
-          </label>
-          <label id="locSelectedWrap" hidden>Recipients
-            <select id="locSelectedUsers" multiple size="3" aria-label="People who can see your location"></select>
-          </label>
-          <label>Expiry
-            <select id="locExpiry" aria-label="Location sharing expiry">
-              <option value="15">15 minutes</option>
-              <option value="30" selected>30 minutes</option>
-              <option value="60">1 hour</option>
-              <option value="240">4 hours</option>
-              <option value="720">12 hours</option>
-            </select>
-          </label>
-          <div class="live-sharing-actions">
-            <button id="locStart" class="primary" type="button">Start sharing</button>
-            <button id="locPause" class="secondary" type="button">Pause</button>
-            <button id="locResume" class="secondary" type="button" hidden>Resume</button>
-            <button id="locStop" class="danger" type="button">Stop sharing</button>
-            <span id="locStateBadge" class="badge warn">Sharing: off</span>
-            <span id="geo" class="status">Location is off.</span>
-          </div>
-          <p class="muted live-sharing-note">Sharing is opt-in, audience-restricted, and ends on stop, expiry, or stale timeout.</p>
-        </div>
-        <div class="map-wrap">
-          <div id="map"></div>
-          <div class="map-overlay-controls">
-            <div class="tile-control" aria-label="Base map settings">
-              <label for="tileProvider">Base map</label>
-              <select id="tileProvider" aria-label="Base map provider"></select>
-              <button id="retryTiles" type="button" class="secondary" hidden>Retry tiles</button>
-              <a id="tilePolicy" class="tile-policy" target="_blank" rel="noopener" hidden>Usage policy</a>
-              <span id="tileStatus" class="tile-status" role="status" aria-live="polite"></span>
+        <section class="map-panel" id="mapPanel" aria-label="Campus panel">
+          <div class="map-panel-head">
+            <h2>Places</h2>
+            <div class="map-panel-head-actions">
+              <button id="panelSheetBtn" class="button secondary" type="button" aria-expanded="false" aria-controls="mapPanel">Expand panel</button>
+              <button id="panelCloseBtn" class="button secondary" type="button" aria-label="Close places panel">Close</button>
             </div>
-            <button id="fitCampus" type="button" class="secondary" title="Fit the map to seeded IIUC campus data">Fit campus</button>
           </div>
+          <div class="map-panel-scroll">
+            <div class="panel-section">
+              <h3>Filters</h3>
+              <div class="panel-fields">
+                <label>Campus category <select id="campusCategory" aria-label="Campus category"><option value="">All campus categories</option></select></label>
+                <label>Marker category <select id="markerCategory" aria-label="Marker category"><option value="">All marker categories</option></select></label>
+                <label class="check-label"><input type="checkbox" id="verifiedOnly" /> Verified only</label>
+              </div>
+            </div>
+            <div class="panel-section" id="layersSection">
+              <h3>Layers</h3>
+              <div class="layer-toggles" aria-label="Campus layer toggles">
+                <label><input type="checkbox" id="layerBuildings" checked /> Buildings <span class="layer-count" id="countBuildings">(0)</span></label>
+                <label><input type="checkbox" id="layerRoads" checked /> Roads <span class="layer-count" id="countRoads">(0)</span></label>
+                <label><input type="checkbox" id="layerPois" checked /> POIs <span class="layer-count" id="countPois">(0)</span></label>
+                <label><input type="checkbox" id="layerMarkers" checked /> Markers</label>
+                <label><input type="checkbox" id="layerLive" checked /> Live users</label>
+              </div>
+              <details class="map-legend" id="mapLegend" aria-label="Map legend">
+                <summary>Legend <span class="legend-item campus-summary" id="campusSummary">0 campus features</span></summary>
+                <div class="legend-items">
+                  <span class="legend-item"><span class="legend-swatch swatch-building"></span>Building</span>
+                  <span class="legend-item"><span class="legend-swatch swatch-poi"></span>POI</span>
+                  <span class="legend-item"><span class="legend-line"></span>Road/path</span>
+                  <span class="legend-item"><span class="legend-line legend-line--boundary"></span>Campus boundary</span>
+                  <span class="legend-item"><span class="legend-swatch swatch-marker"></span>Marker</span>
+                  <span class="legend-item"><span class="legend-swatch swatch-live"></span>Live user</span>
+                </div>
+              </details>
+              <div class="tile-control tile-control--panel" aria-label="Base map settings">
+                <label for="tileProvider">Base map</label>
+                <select id="tileProvider" aria-label="Base map provider"></select>
+                <button id="retryTiles" type="button" class="secondary" hidden>Retry tiles</button>
+                <a id="tilePolicy" class="tile-policy" target="_blank" rel="noopener" hidden>Usage policy</a>
+                <span id="tileStatus" class="tile-status" role="status" aria-live="polite"></span>
+              </div>
+              <button id="fitCampus" type="button" class="secondary" title="Fit the map to seeded IIUC campus data">Fit campus</button>
+            </div>
+            <div class="panel-section">
+              <h3>Places</h3><div id="campusCount" class="status"></div><div id="campusList" class="list"></div>
+            </div>
+            <div class="panel-section">
+              <h3>Markers</h3><div id="markerCount" class="status"></div><div id="markerList" class="list"></div>
+              <div id="markerFormWrap" hidden>
+                <h4>Add a marker</h4>
+                <form id="markerForm" class="marker-form">
+                  <label>Marker title <input name="title" placeholder="Marker title" required /></label>
+                  <label>Description <input name="description" placeholder="Description" /></label>
+                  <label>Category <select name="categoryId" id="markerFormCategory" aria-label="Marker category"><option value="">No category</option></select></label>
+                  <label>Latitude (click map) <input name="latitude" placeholder="Lat (click map)" required /></label>
+                  <label>Longitude (click map) <input name="longitude" placeholder="Lng (click map)" required /></label>
+                  <button class="primary" type="submit">Add marker</button>
+                </form>
+              </div>
+            </div>
+            <div class="panel-section">
+              <h3>Live now</h3><div id="liveList" class="list"></div>
+            </div>
+          </div>
+        </section>
+        <div class="map-wrap" id="mapWrap">
+          <div id="map"></div>
+          <form class="map-searchbar" id="mapSearchForm" role="search">
+            <label class="sr-only" for="q">Search campus places</label>
+            <input id="q" placeholder="Search campus/markers" aria-label="Search campus places" />
+            <button id="refresh" class="primary" type="button">Apply</button>
+            <button id="myLoc" class="secondary" type="button">My location</button>
+            <button id="clearFilters" class="secondary" type="button">Clear</button>
+          </form>
+          <div class="map-floating-controls" aria-label="Map tools">
+            <button id="placesBtn" class="secondary" type="button" aria-expanded="false" aria-controls="mapPanel">Places</button>
+            <button id="layersBtn" class="secondary" type="button" aria-expanded="false" aria-controls="layersSection">Layers</button>
+            <button id="shareToggleBtn" class="secondary" type="button" aria-expanded="false" aria-controls="sharingSheet">Share location <span id="locStateBadge" class="badge warn">Sharing: off</span></button>
+            <button id="addMarkerBtn" class="secondary" type="button" aria-expanded="false" aria-controls="markerFormWrap" aria-pressed="false">Add marker</button>
+          </div>
+          <section id="sharingSheet" class="sharing-sheet live-sharing-bar" aria-label="Location sharing" hidden>
+            <div class="sharing-sheet-head">
+              <h3>Share location</h3>
+              <button id="sharingCloseBtn" class="secondary" type="button" aria-label="Close location sharing settings">&times;</button>
+            </div>
+            <label class="consent-label"><input id="locConsent" type="checkbox" /> I consent to share my current GPS location</label>
+            <label>Audience
+              <select id="locAudience" aria-label="Location sharing audience">
+                <option value="all_authenticated">All authenticated users</option>
+                <option value="students">Students/teachers/admin</option>
+                <option value="teachers">Teachers/admin</option>
+                <option value="selected">Selected people only</option>
+              </select>
+            </label>
+            <label id="locSelectedWrap" hidden>Recipients
+              <select id="locSelectedUsers" multiple size="3" aria-label="People who can see your location"></select>
+            </label>
+            <label>Expiry
+              <select id="locExpiry" aria-label="Location sharing expiry">
+                <option value="15">15 minutes</option>
+                <option value="30" selected>30 minutes</option>
+                <option value="60">1 hour</option>
+                <option value="240">4 hours</option>
+                <option value="720">12 hours</option>
+              </select>
+            </label>
+            <div class="live-sharing-actions">
+              <button id="locStart" class="primary" type="button">Start sharing</button>
+              <button id="locPause" class="secondary" type="button" hidden disabled>Pause</button>
+              <button id="locResume" class="secondary" type="button" hidden disabled>Resume</button>
+              <button id="locStop" class="danger" type="button" disabled>Stop sharing</button>
+              <span id="geo" class="status">Location is off.</span>
+            </div>
+            <p class="muted live-sharing-note">Sharing is opt-in, audience-restricted, and ends on stop, expiry, or stale timeout.</p>
+          </section>
+          <aside id="placeDetail" class="place-detail" hidden aria-label="Place details">
+            <div class="place-detail-head">
+              <h3 id="detailTitle"></h3>
+              <button id="placeDetailClose" class="secondary" type="button" aria-label="Close place details">&times;</button>
+            </div>
+            <p id="detailCategory" class="muted"></p>
+            <p id="detailDesc"></p>
+            <p id="detailDistance" class="muted" hidden></p>
+            <button id="detailFlyBtn" class="primary" type="button">Show on map</button>
+          </aside>
           <p id="msg" class="status"></p>
         </div>
         <p class="muted map-legal-note">Base map: selectable OpenStreetMap-derived providers; &copy; OpenStreetMap contributors (<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">copyright and licence</a>). Attribution is shown on the map and changes with the selected provider. Campus building, road, and facility data: &copy; OpenStreetMap contributors, licensed under the <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database License (ODbL) 1.0</a>. Browser geolocation requires user permission and a secure context in deployment (HTTPS) or localhost. Admin role does not bypass location privacy by default.</p>
@@ -564,6 +589,18 @@
         if (layer && typeof layer.eachLayer === 'function') { layer.eachLayer(bindOne); return; }
         layer.bindPopup(popup);
         if (name) layer.bindTooltip(esc(name), { direction: 'top', sticky: true, opacity: 0.95, className: 'campus-tip' });
+        if (layer && typeof layer.on === 'function' && typeof showPlaceDetail === 'function') {
+          layer.on('click', (ev) => {
+            const ll = itemLatLng(item) || (ev && ev.latlng ? [ev.latlng.lat, ev.latlng.lng] : null);
+            showPlaceDetail({
+              title: displayCampusName(item, kind),
+              category: (item && (item.category_name || item.category || item.categoryName)) || 'Uncategorized',
+              description: (item && item.description) || '',
+              latitude: ll ? ll[0] : null,
+              longitude: ll ? ll[1] : null,
+            });
+          });
+        }
       }
       if (typeof target.eachLayer === 'function') target.eachLayer(bindOne);
       else bindOne(target);
@@ -809,6 +846,7 @@
       const directoryItems = (window.IIUCPlaces && typeof window.IIUCPlaces.curate === 'function')
         ? window.IIUCPlaces.curate(items)
         : items;
+      campusDirectoryItems = directoryItems;
       const rendered = renderCampus(items);
       updateLayerCounts(rendered.counts, items.length);
 
@@ -827,12 +865,13 @@
           : 'No named campus places are available yet.';
         $('#campusList').innerHTML = `<span class="muted">${esc(message)}</span>`;
       } else {
+        campusDirectoryItems = directoryItems;
         $('#campusCount').textContent = `${directoryItems.length} shown${hasFilters ? ' (filtered)' : ''}`;
-        $('#campusList').innerHTML = directoryItems.map((i) => {
+        $('#campusList').innerHTML = directoryItems.map((i, idx) => {
           const displayName = i._displayName || i.name || i.title || '';
           const cat = esc(i._studentCategory || i.category_name || i.category || 'uncategorized');
           const verified = i.is_verified ? ' <span class="badge ok">Verified</span>' : '';
-          return `<div><b>${esc(displayName)}</b> <span class="muted">${cat}</span>${verified}</div>`;
+          return `<div class="place-row" data-campus-idx="${idx}" tabindex="0" role="button" aria-label="Show ${esc(displayName)} details"><b>${esc(displayName)}</b> <span class="muted">${cat}</span>${verified}</div>`;
         }).join('');
       }
 
@@ -846,8 +885,9 @@
       const markerCat = encodeURIComponent($('#markerCategory').value || '');
       const d = await api(`/api/v1/markers?q=${q}&categoryId=${markerCat}`);
       const items = (d && d.data && d.data.items) ? d.data.items : [];
+      currentMarkerItems = items;
       $('#markerCount').textContent = `${items.length} shown`;
-      $('#markerList').innerHTML = items.map(i=>`<div><b>${esc(i.title)}</b> <span class="muted">${esc(i.category_name||'')}</span><br><span class="muted">by ${esc(i.owner_name || 'unknown')}</span></div>`).join('') || '<span class="muted">No markers match.</span>';
+      $('#markerList').innerHTML = items.map((i, idx)=>`<div class="place-row" data-marker-idx="${idx}" tabindex="0" role="button" aria-label="Show ${esc(i.title || 'marker')} details"><b>${esc(i.title)}</b> <span class="muted">${esc(i.category_name||'')}</span><br><span class="muted">by ${esc(i.owner_name || 'unknown')}</span></div>`).join('') || '<span class="muted">No markers match.</span>';
       const points = [];
       items.forEach(i => {
         const lat = num(i.latitude), lng = num(i.longitude); if (lat == null || lng == null) return;
@@ -880,7 +920,8 @@
 
     function renderLive(items) {
       liveLayer.clearLayers(); liveMarkers.clear();
-      $('#liveList').innerHTML = (items || []).map(i=>`<div><b>${esc(i.displayName)}</b> <span class="muted">${esc(i.role || '')} &bull; ${esc(i.audience||'')}</span><br><span class="muted">${esc(i.recordedAt||'')}${i.expiresAt ? ' &bull; expires ' + esc(i.expiresAt) : ''}</span></div>`).join('') || '<span class="muted">No visible live locations.</span>';
+      currentLiveItems = items || [];
+      $('#liveList').innerHTML = (items || []).map((i, idx)=>`<div class="place-row" data-live-idx="${idx}" tabindex="0" role="button" aria-label="Show ${esc(i.displayName || 'live user')} on map"><b>${esc(i.displayName)}</b> <span class="muted">${esc(i.role || '')} &bull; ${esc(i.audience||'')}</span><br><span class="muted">${esc(i.recordedAt||'')}${i.expiresAt ? ' &bull; expires ' + esc(i.expiresAt) : ''}</span></div>`).join('') || '<span class="muted">No visible live locations.</span>';
       (items || []).forEach(i=>{ const lat=num(i.latitude), lng=num(i.longitude); if(lat==null||lng==null) return; const m=L.circleMarker([lat,lng],{radius:8,color:'#16a34a',fillColor:'#22c55e',fillOpacity:.8,pane:'liveUsersPane',bubblingMouseEvents:false}).addTo(liveLayer).bindPopup(`<b>${esc(i.displayName||'User')}</b><br>${esc(i.role||'')}<br>${esc(i.recordedAt||'')}`); liveMarkers.set(i.userId,m); });
       applyLayerToggles();
     }
@@ -916,10 +957,22 @@
 
     function setLocStateBadge(state) {
       const badge = document.getElementById('locStateBadge');
-      if (!badge) return;
-      if (state === 'on') { badge.textContent = 'Sharing: on'; badge.className = 'badge ok'; }
-      else if (state === 'paused') { badge.textContent = 'Sharing: paused'; badge.className = 'badge warn'; }
-      else { badge.textContent = 'Sharing: off'; badge.className = 'badge warn'; }
+      if (badge) {
+        if (state === 'on') { badge.textContent = 'Sharing: on'; badge.className = 'badge ok'; }
+        else if (state === 'paused') { badge.textContent = 'Sharing: paused'; badge.className = 'badge warn'; }
+        else { badge.textContent = 'Sharing: off'; badge.className = 'badge warn'; }
+      }
+      // Enable/disable sharing buttons by state (existing handlers still
+      // toggle Pause/Resume visibility; disabled complements that):
+      // off -> Start only; on -> Pause+Stop; paused -> Resume+Stop.
+      const startBtn = document.getElementById('locStart');
+      const pauseBtn = document.getElementById('locPause');
+      const resumeBtn = document.getElementById('locResume');
+      const stopBtn = document.getElementById('locStop');
+      if (startBtn) startBtn.disabled = state === 'on' || state === 'paused';
+      if (pauseBtn) pauseBtn.disabled = state !== 'on';
+      if (resumeBtn) resumeBtn.disabled = state !== 'paused';
+      if (stopBtn) stopBtn.disabled = !(state === 'on' || state === 'paused');
     }
 
     async function syncLocationStatus() {
@@ -950,9 +1003,10 @@
     }
 
     $('#markerForm').onsubmit = async (e)=>{ e.preventDefault(); try{ const fd=new FormData(e.target); await api('/api/v1/markers',{method:'POST',body:JSON.stringify({title:fd.get('title'),description:fd.get('description'),categoryId:fd.get('categoryId')||null,latitude:fd.get('latitude'),longitude:fd.get('longitude')})}); e.target.reset(); show('Marker created.','status ok'); loadAll(); } catch(err){ show(err.message,'status error'); } };
-    $('#refresh').onclick = ()=>loadAll().catch(e=>show(e.message,'status error'));
+    $('#refresh').onclick = ()=>{ openPanel(); loadAll().catch(e=>show(e.message,'status error')); };
     $('#clearFilters').onclick = ()=>{ $('#q').value=''; $('#campusCategory').value=''; $('#markerCategory').value=''; $('#verifiedOnly').checked=false; loadAll().catch(e=>show(e.message,'status error')); };
-    ['#q','#campusCategory','#markerCategory','#verifiedOnly'].forEach(sel=>$(sel).addEventListener(sel==='#q'?'keydown':'change', (e)=>{ if(sel!=='#q'||e.key==='Enter') loadAll().catch(err=>show(err.message,'status error')); }));
+    // #q Enter is handled by the search form submit handler (mapSearchForm below).
+    ['#campusCategory','#markerCategory','#verifiedOnly'].forEach(sel=>$(sel).addEventListener('change', ()=>{ loadAll().catch(err=>show(err.message,'status error')); }));
     $('#logout').onclick = async ()=>{ try{ await api('/api/v1/auth/logout',{method:'POST'}); location.href=(window.IIUC&&IIUC.appUrl?IIUC.appUrl('/login'):'/login'); } catch(e){ show(e.message,'status error'); } };
 
     let watchId = null;
@@ -966,6 +1020,8 @@
       if (!navigator.geolocation) return show('Geolocation not supported by this browser.', 'status error');
       if (watchId != null) navigator.geolocation.clearWatch(watchId);
       watchId = navigator.geolocation.watchPosition(async (pos)=>{
+        lastGps = [pos.coords.latitude, pos.coords.longitude];
+        if (typeof updateDetailDistance === 'function') updateDetailDistance();
         $('#geo').textContent = `GPS ${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)} (${Math.round(pos.coords.accuracy)}m)`;
         try {
           await api('/api/v1/location/update',{method:'POST',body:JSON.stringify({latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy:pos.coords.accuracy})});
@@ -1030,7 +1086,7 @@
 
     $('#locStop').onclick = async ()=>{ try{ await stopSharingLocal('GPS stopped.'); await api('/api/v1/location/stop',{method:'POST'}); $('#locConsent').checked = false; $('#locPause').hidden = true; $('#locResume').hidden = true; setLocStateBadge('off'); loadAll(); show('Sharing stopped.','status ok'); } catch(e){ show(e.message,'status error'); } };
 
-    let myLocMarker=null; document.getElementById('myLoc').onclick=()=>{ if(!navigator.geolocation) return show('Geolocation not supported.','status error'); navigator.geolocation.getCurrentPosition((pos)=>{ const ll=[pos.coords.latitude,pos.coords.longitude]; if(myLocMarker) map.removeLayer(myLocMarker); myLocMarker=L.circleMarker(ll,{radius:8,color:'#1d4ed8',fillColor:'#3b82f6',fillOpacity:.9,pane:'userMarkersPane',bubblingMouseEvents:false}).addTo(map).bindPopup('Your location (not shared)').openPopup(); map.setView(ll,16); },(e)=>show('GPS error: '+e.message,'status error'),{enableHighAccuracy:true}); };
+    let myLocMarker=null; document.getElementById('myLoc').onclick=()=>{ if(!navigator.geolocation) return show('Geolocation not supported.','status error'); navigator.geolocation.getCurrentPosition((pos)=>{ const ll=[pos.coords.latitude,pos.coords.longitude]; lastGps = ll; if (typeof updateDetailDistance === 'function') updateDetailDistance(); if(myLocMarker) map.removeLayer(myLocMarker); myLocMarker=L.circleMarker(ll,{radius:8,color:'#1d4ed8',fillColor:'#3b82f6',fillOpacity:.9,pane:'userMarkersPane',bubblingMouseEvents:false}).addTo(map).bindPopup('Your location (not shared)').openPopup(); map.setView(ll,16); },(e)=>show('GPS error: '+e.message,'status error'),{enableHighAccuracy:true}); };
 
     async function ensureSocketClient() {
       if (window.io) return true;
@@ -1100,6 +1156,300 @@
           : mapPanelEl.classList.contains('sheet-half') ? 'Expand fully' : 'Expand panel';
       });
     }
+
+    // --- Map-first workspace wiring (Phase 4) ---
+    let lastGps = null;
+    let campusDirectoryItems = [];
+    let currentMarkerItems = [];
+    let currentLiveItems = [];
+    let detailLatLng = null;
+    let addMarkerMode = false;
+
+    const placesBtn = document.getElementById('placesBtn');
+    const panelCloseBtn = document.getElementById('panelCloseBtn');
+    const layersBtn = document.getElementById('layersBtn');
+    const layersSectionEl = document.getElementById('layersSection');
+    const shareToggleBtn = document.getElementById('shareToggleBtn');
+    const sharingSheetEl = document.getElementById('sharingSheet');
+    const sharingCloseBtn = document.getElementById('sharingCloseBtn');
+    const addMarkerBtn = document.getElementById('addMarkerBtn');
+    const mapWrapEl = document.getElementById('mapWrap');
+    const markerFormWrapEl = document.getElementById('markerFormWrap');
+    const placeDetailEl = document.getElementById('placeDetail');
+
+    function isMobilePanel() { return window.matchMedia('(max-width: 860px)').matches; }
+
+    function syncPanelSheetBtn() {
+      if (!panelSheetBtn || !mapPanelEl) return;
+      const expanded = mapPanelEl.classList.contains('sheet-half') || mapPanelEl.classList.contains('sheet-full');
+      panelSheetBtn.setAttribute('aria-expanded', String(expanded));
+      panelSheetBtn.textContent = mapPanelEl.classList.contains('sheet-full')
+        ? 'Collapse panel'
+        : mapPanelEl.classList.contains('sheet-half') ? 'Expand fully' : 'Expand panel';
+    }
+
+    function openPanel(options) {
+      options = options || {};
+      if (!mapPanelEl) return;
+      mapPanelEl.classList.add('panel-open');
+      if (placesBtn) placesBtn.setAttribute('aria-expanded', 'true');
+      if (!options.keepSheet) {
+        mapPanelEl.classList.remove('sheet-half', 'sheet-full');
+        if (isMobilePanel() && options.expandHalf) mapPanelEl.classList.add('sheet-half');
+        syncPanelSheetBtn();
+      }
+    }
+
+    function closePanel(returnFocus) {
+      if (!mapPanelEl) return;
+      mapPanelEl.classList.remove('panel-open', 'sheet-half', 'sheet-full');
+      if (placesBtn) placesBtn.setAttribute('aria-expanded', 'false');
+      if (layersBtn) layersBtn.setAttribute('aria-expanded', 'false');
+      syncPanelSheetBtn();
+      if (returnFocus && placesBtn) placesBtn.focus();
+    }
+
+    if (placesBtn) {
+      placesBtn.addEventListener('click', () => {
+        if (mapPanelEl && mapPanelEl.classList.contains('panel-open')) closePanel(false);
+        else openPanel();
+      });
+    }
+    if (panelCloseBtn) panelCloseBtn.addEventListener('click', () => closePanel(true));
+
+    if (layersBtn) {
+      layersBtn.addEventListener('click', () => {
+        openPanel({ expandHalf: true });
+        layersBtn.setAttribute('aria-expanded', 'true');
+        const legend = document.getElementById('mapLegend');
+        if (legend) legend.open = true;
+        requestAnimationFrame(() => {
+          if (layersSectionEl) layersSectionEl.scrollIntoView({ block: 'start' });
+        });
+      });
+    }
+
+    const mapSearchForm = document.getElementById('mapSearchForm');
+    if (mapSearchForm) {
+      function submitSearch() {
+        openPanel();
+        loadAll().catch((err) => show(err.message, 'status error'));
+      }
+      mapSearchForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        submitSearch();
+      });
+      // Enter in #q: preventDefault stops implicit submission, so this runs once.
+      mapSearchForm.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && e.target && e.target.id === 'q') {
+          e.preventDefault();
+          submitSearch();
+        }
+      });
+    }
+
+    // Sharing sheet
+    function closeSharing(returnFocus) {
+      if (!sharingSheetEl || sharingSheetEl.hidden) return;
+      sharingSheetEl.hidden = true;
+      if (shareToggleBtn) shareToggleBtn.setAttribute('aria-expanded', 'false');
+      if (returnFocus && shareToggleBtn) shareToggleBtn.focus();
+    }
+    function openSharing() {
+      if (!sharingSheetEl) return;
+      sharingSheetEl.hidden = false;
+      if (shareToggleBtn) shareToggleBtn.setAttribute('aria-expanded', 'true');
+      const first = document.getElementById('locConsent');
+      if (first) first.focus();
+    }
+    if (shareToggleBtn) {
+      shareToggleBtn.addEventListener('click', () => {
+        if (sharingSheetEl && sharingSheetEl.hidden) openSharing();
+        else closeSharing(false);
+      });
+    }
+    if (sharingCloseBtn) sharingCloseBtn.addEventListener('click', () => closeSharing(true));
+    setLocStateBadge('off');
+
+    // Place detail
+    function haversineMeters(from, to) {
+      const toRad = (d) => (d * Math.PI) / 180;
+      const R = 6371000;
+      const dLat = toRad(to[0] - from[0]);
+      const dLng = toRad(to[1] - from[1]);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(from[0])) * Math.cos(toRad(to[0])) * Math.sin(dLng / 2) ** 2;
+      return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+    }
+    function formatDistance(meters) {
+      return meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(1)} km`;
+    }
+    function updateDetailDistance() {
+      const el = document.getElementById('detailDistance');
+      if (!el) return;
+      if (!lastGps || !detailLatLng) { el.hidden = true; el.textContent = ''; return; }
+      el.textContent = `${formatDistance(haversineMeters(lastGps, detailLatLng))} away`;
+      el.hidden = false;
+    }
+    function firstCoordinateFromGeo(node) {
+      if (!node || typeof node !== 'object') return null;
+      if (node.type === 'Feature') return firstCoordinateFromGeo(node.geometry);
+      if (node.type === 'FeatureCollection') {
+        for (const f of node.features || []) { const found = firstCoordinateFromGeo(f); if (found) return found; }
+        return null;
+      }
+      if (node.type === 'GeometryCollection') {
+        for (const g of node.geometries || []) { const found = firstCoordinateFromGeo(g); if (found) return found; }
+        return null;
+      }
+      const coords = node.coordinates;
+      if (!Array.isArray(coords) || !coords.length) return null;
+      if (typeof coords[0] === 'number' && typeof coords[1] === 'number') {
+        const lng = coords[0], lat = coords[1];
+        return Number.isFinite(lat) && Number.isFinite(lng) ? [lat, lng] : null;
+      }
+      for (const child of coords) {
+        const found = firstCoordinateFromGeo({ coordinates: child });
+        if (found) return found;
+      }
+      return null;
+    }
+    function itemLatLng(item) {
+      const lat = num(item && item.latitude);
+      const lng = num(item && item.longitude);
+      if (lat != null && lng != null) return [lat, lng];
+      const geo = typeof parseGeo === 'function' ? parseGeo(item) : null;
+      return geo ? firstCoordinateFromGeo(geo) : null;
+    }
+    function showPlaceDetail(detail) {
+      detail = detail || {};
+      if (!placeDetailEl) return;
+      const titleEl = document.getElementById('detailTitle');
+      const categoryEl = document.getElementById('detailCategory');
+      const descEl = document.getElementById('detailDesc');
+      const flyBtn = document.getElementById('detailFlyBtn');
+      let lat = num(detail.latitude);
+      let lng = num(detail.longitude);
+      if ((lat == null || lng == null) && detail.latlng) {
+        lat = num(detail.latlng.lat != null ? detail.latlng.lat : detail.latlng[0]);
+        lng = num(detail.latlng.lng != null ? detail.latlng.lng : detail.latlng[1]);
+      }
+      detailLatLng = lat != null && lng != null ? [lat, lng] : null;
+      if (titleEl) titleEl.textContent = detail.title || 'Place';
+      if (categoryEl) categoryEl.textContent = detail.category || '';
+      if (descEl) { descEl.textContent = detail.description || ''; descEl.hidden = !detail.description; }
+      if (flyBtn) flyBtn.disabled = !detailLatLng;
+      updateDetailDistance();
+      placeDetailEl.hidden = false;
+      const closeBtn = document.getElementById('placeDetailClose');
+      if (closeBtn) closeBtn.focus();
+    }
+    function hidePlaceDetail(returnFocus) {
+      if (!placeDetailEl || placeDetailEl.hidden) return;
+      placeDetailEl.hidden = true;
+      detailLatLng = null;
+      if (returnFocus !== false) {
+        const searchEl = document.getElementById('q');
+        if (searchEl) searchEl.focus();
+      }
+    }
+    const detailFlyBtn = document.getElementById('detailFlyBtn');
+    if (detailFlyBtn) {
+      detailFlyBtn.addEventListener('click', () => {
+        if (!detailLatLng) return;
+        map.flyTo(detailLatLng, Math.max(map.getZoom() || 16, 16));
+      });
+    }
+    const placeDetailClose = document.getElementById('placeDetailClose');
+    if (placeDetailClose) placeDetailClose.addEventListener('click', () => hidePlaceDetail(true));
+
+    // List row activation (delegated click + Enter/Space)
+    function bindListDetail(listId, attr, itemsGetter, build) {
+      const listEl = document.getElementById(listId);
+      if (!listEl) return;
+      function handle(e) {
+        if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+        const row = e.target && typeof e.target.closest === 'function' ? e.target.closest(`[data-${attr}]`) : null;
+        if (!row) return;
+        if (e.type === 'keydown') e.preventDefault();
+        const idx = Number(row.getAttribute(`data-${attr}`));
+        const item = itemsGetter()[idx];
+        if (!item) return;
+        build(item);
+      }
+      listEl.addEventListener('click', handle);
+      listEl.addEventListener('keydown', handle);
+    }
+    bindListDetail('campusList', 'campus-idx', () => campusDirectoryItems, (item) => {
+      const ll = itemLatLng(item);
+      showPlaceDetail({
+        title: item._displayName || item.name || item.title || 'Place',
+        category: item._studentCategory || item.category_name || item.category || '',
+        description: item.description || '',
+        latitude: ll ? ll[0] : null,
+        longitude: ll ? ll[1] : null,
+      });
+    });
+    bindListDetail('markerList', 'marker-idx', () => currentMarkerItems, (item) => {
+      const ll = itemLatLng(item);
+      const descParts = [item.description || '', item.owner_name ? `by ${item.owner_name}` : ''].filter(Boolean);
+      showPlaceDetail({
+        title: item.title || 'Marker',
+        category: item.category_name || 'Marker',
+        description: descParts.join(' \u2014 '),
+        latitude: ll ? ll[0] : null,
+        longitude: ll ? ll[1] : null,
+      });
+    });
+    bindListDetail('liveList', 'live-idx', () => currentLiveItems, (item) => {
+      const ll = itemLatLng(item);
+      const catParts = [item.role || '', item.audience || ''].filter(Boolean);
+      const descParts = [
+        item.recordedAt ? `Recorded ${item.recordedAt}` : '',
+        item.expiresAt ? `expires ${item.expiresAt}` : '',
+      ].filter(Boolean);
+      showPlaceDetail({
+        title: item.displayName || 'Live user',
+        category: catParts.join(' \u2022 '),
+        description: descParts.join(' \u2022 '),
+        latitude: ll ? ll[0] : null,
+        longitude: ll ? ll[1] : null,
+      });
+      if (ll) map.flyTo(ll, Math.max(map.getZoom() || 16, 16));
+    });
+
+    // Add-marker mode
+    function setAddMarkerMode(on) {
+      addMarkerMode = on;
+      [mapWrapEl, document.getElementById('map')].forEach((el) => {
+        if (el) el.classList.toggle('adding-marker', on);
+      });
+      if (addMarkerBtn) {
+        addMarkerBtn.setAttribute('aria-pressed', String(on));
+        addMarkerBtn.setAttribute('aria-expanded', String(on));
+      }
+      if (on) show('Click the map to place your marker.', 'status');
+    }
+    if (addMarkerBtn) addMarkerBtn.addEventListener('click', () => setAddMarkerMode(!addMarkerMode));
+    map.on('click', (e) => {
+      if (!addMarkerMode) return;
+      const latEl = document.querySelector('#markerForm [name=latitude]');
+      const lngEl = document.querySelector('#markerForm [name=longitude]');
+      if (latEl) latEl.value = e.latlng.lat.toFixed(6);
+      if (lngEl) lngEl.value = e.latlng.lng.toFixed(6);
+      if (markerFormWrapEl) markerFormWrapEl.hidden = false;
+      openPanel({ expandHalf: true });
+      setAddMarkerMode(false);
+      const titleInput = document.querySelector('#markerForm [name=title]');
+      if (titleInput) titleInput.focus();
+    });
+
+    // Esc closes detail first, then sharing sheet, then panel
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (placeDetailEl && !placeDetailEl.hidden) { hidePlaceDetail(true); return; }
+      if (sharingSheetEl && !sharingSheetEl.hidden) { closeSharing(true); return; }
+      if (mapPanelEl && mapPanelEl.classList.contains('panel-open')) closePanel(true);
+    });
 
     init();
   </script>
