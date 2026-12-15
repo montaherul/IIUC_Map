@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   
-<script>(function(){try{var t=localStorage.getItem('iiuc-theme');if(t!=='light'&&t!=='dark'&&t!=='system')t='system';var e=t==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;document.documentElement.dataset.theme=e;document.documentElement.style.colorScheme=e;}catch(_){document.documentElement.dataset.theme='dark';}})();</script>
+<script>(function(){try{document.documentElement.classList.add('shell-loading');setTimeout(function(){document.documentElement.classList.remove('shell-loading')},2500);var t=localStorage.getItem('iiuc-theme');if(t!=='light'&&t!=='dark'&&t!=='system')t='system';var e=t==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;document.documentElement.dataset.theme=e;document.documentElement.style.colorScheme=e;}catch(_){document.documentElement.dataset.theme='dark';}})();</script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../css/app.css" />
   <link rel="stylesheet" href="../css/atlas.css" />
@@ -64,7 +64,7 @@
           if (signedInCard) signedInCard.hidden = true;
           if (loginFormArea) loginFormArea.hidden = false;
           const sessionInfo = $('#sessionInfo');
-          if (sessionInfo) sessionInfo.textContent = 'No active session.';
+          if (sessionInfo) { sessionInfo.textContent = ''; sessionInfo.hidden = true; }
           switchBtn.disabled = false;
         });
       }
@@ -79,7 +79,8 @@
         if (loginFormArea) loginFormArea.hidden = true;
         $('#sessionInfo').innerHTML = `Signed in as <strong>${IIUC.esc(user.display_name)}</strong>.`;
       } catch (_) {
-        $('#sessionInfo').innerHTML = 'No active session.';
+        const sessionInfo = $('#sessionInfo');
+        if (sessionInfo) { sessionInfo.textContent = ''; sessionInfo.hidden = true; }
       }
       $('#loginForm').addEventListener('submit', async (e) => {
         e.preventDefault();

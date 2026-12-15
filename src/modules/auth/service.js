@@ -83,4 +83,20 @@ async function login({ email, password } = {}) {
   return safeUser(user);
 }
 
-module.exports = { register, login, getSessionUser, findUserByEmail, safeUser };
+async function changePassword(userId, { currentPassword, newPassword } = {}) {
+  if (typeof currentPassword !== 'string' || !currentPassword) {
+    throw new ValidationError('currentPassword is required');
+  }
+  validatePassword(newPassword);
+  const user = await get(
+    `SELECT u.*, r.name AS role FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = ?`,
+    [userId]
+  );
+  if (!user) throw Object.assign(new Error('Authentication required'), { status: 401, code: 'UNAUTHORIZED' });
+  const match = await bcrypt.compare(currentPassword, user.password_hash);
+  if (!match) throw Object.assign(new Error('Current password is incorrect'), { status: 403, code: 'INVALID_CURRENT_PASSWORD' });
+  const hash = await bcrypt.hash(newPassword, 12);
+  await run('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?', [hash, nowIso(), userId]);
+}
+
+module.exports = { register, login, changePassword, getSessionUser, findUserByEmail, safeUser };

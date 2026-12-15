@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   
-<script>(function(){try{var t=localStorage.getItem('iiuc-theme');if(t!=='light'&&t!=='dark'&&t!=='system')t='system';var e=t==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;document.documentElement.dataset.theme=e;document.documentElement.style.colorScheme=e;}catch(_){document.documentElement.dataset.theme='dark';}})();</script>
+<script>(function(){try{document.documentElement.classList.add('shell-loading');setTimeout(function(){document.documentElement.classList.remove('shell-loading')},2500);var t=localStorage.getItem('iiuc-theme');if(t!=='light'&&t!=='dark'&&t!=='system')t='system';var e=t==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;document.documentElement.dataset.theme=e;document.documentElement.style.colorScheme=e;}catch(_){document.documentElement.dataset.theme='dark';}})();</script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../css/app.css" />
   <link rel="stylesheet" href="../css/atlas.css" />
@@ -40,7 +40,13 @@
 
         <section class="card" aria-labelledby="pfSecurityTitle">
           <h3 id="pfSecurityTitle">Security</h3>
-          <p class="muted">Password changes aren't available yet. Ask an administrator to reset your password.</p>
+          <form id="pfPwForm" class="stack" novalidate>
+            <label>Current password<input id="pfCurrentPw" name="currentPassword" type="password" autocomplete="current-password" required /></label>
+            <label>New password<input id="pfNewPw" name="newPassword" type="password" autocomplete="new-password" required /></label>
+            <label>Confirm new password<input id="pfConfirmPw" name="confirmPassword" type="password" autocomplete="new-password" required /></label>
+            <button class="primary" type="submit">Change password</button>
+          </form>
+          <p id="pfPwNote" class="muted" aria-live="polite"></p>
         </section>
 
         <section class="card" aria-labelledby="pfThemeTitle">
@@ -148,6 +154,43 @@
       window.addEventListener('iiuc-themechange', (e) => {
         pfSyncThemeSelect(e && e.detail ? e.detail.mode : undefined);
       });
+
+      // Change password (POST /api/v1/auth/change-password).
+      // Backend password minimum is 8 (rust-backend/src/validation.rs LIMITS.passwordMin).
+      const pfPwForm = $id('pfPwForm');
+      const pfPwNote = $id('pfPwNote');
+      function pfPwSetNote(message, cls) {
+        if (!pfPwNote) return;
+        pfPwNote.textContent = message || '';
+        pfPwNote.className = cls || 'muted';
+      }
+      if (pfPwForm) {
+        pfPwForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const currentPassword = $id('pfCurrentPw').value;
+          const newPassword = $id('pfNewPw').value;
+          const confirmPassword = $id('pfConfirmPw').value;
+          if (!currentPassword || !newPassword || !confirmPassword) { pfPwSetNote('Fill in all fields.'); return; }
+          if (newPassword.length < 8) { pfPwSetNote('Use at least 8 characters.'); return; }
+          if (newPassword !== confirmPassword) { pfPwSetNote('New passwords do not match.'); return; }
+          if (newPassword === currentPassword) { pfPwSetNote('New password must be different from your current password.'); return; }
+          const btn = pfPwForm.querySelector('button[type="submit"]');
+          if (btn) btn.disabled = true;
+          pfPwSetNote('');
+          try {
+            await IIUC.api('/api/v1/auth/change-password', { method: 'POST', body: JSON.stringify({ currentPassword, newPassword }) });
+            $id('pfCurrentPw').value = '';
+            $id('pfNewPw').value = '';
+            $id('pfConfirmPw').value = '';
+            if (window.IIUC && typeof IIUC.toast === 'function') IIUC.toast('Password changed.', 'success');
+            else pfPwSetNote('Password changed.', 'ok');
+          } catch (err) {
+            const code = err && err.data && err.data.error && err.data.error.code;
+            if (code === 'INVALID_CURRENT_PASSWORD') pfPwSetNote('Current password is incorrect.');
+            else pfPwSetNote((err && err.message) || 'Could not change your password. Please try again.');
+          } finally { if (btn) btn.disabled = false; }
+        });
+      }
 
       let shell;
       try {

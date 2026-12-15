@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   
-<script>(function(){try{var t=localStorage.getItem('iiuc-theme');if(t!=='light'&&t!=='dark'&&t!=='system')t='system';var e=t==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;document.documentElement.dataset.theme=e;document.documentElement.style.colorScheme=e;}catch(_){document.documentElement.dataset.theme='dark';}})();</script>
+<script>(function(){try{document.documentElement.classList.add('shell-loading');setTimeout(function(){document.documentElement.classList.remove('shell-loading')},2500);var t=localStorage.getItem('iiuc-theme');if(t!=='light'&&t!=='dark'&&t!=='system')t='system';var e=t==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;document.documentElement.dataset.theme=e;document.documentElement.style.colorScheme=e;}catch(_){document.documentElement.dataset.theme='dark';}})();</script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../../css/app.css" />
   <link rel="stylesheet" href="../../css/atlas.css" />
@@ -123,6 +123,7 @@
       tbody.innerHTML = visible.map(u=>{
         const active = !!u.is_active;
         const approval = u.approval_status || 'approved';
+        const approvalLabel = ({ pending: 'Pending', approved: 'Approved', rejected: 'Rejected' })[approval] || approval;
         const approvalBadge = approval === 'approved' ? 'ok' : (approval === 'pending' ? 'warn' : 'err');
         const approvalActions = approval === 'pending'
           ? '<button class="secondary approveBtn">Approve</button><button class="danger rejectBtn">Reject</button>'
@@ -135,8 +136,8 @@
           <td>${esc(u.display_name)}</td>
           <td>${esc(u.role)}</td>
           <td><span class="badge ${active?'ok':'err'}">${active?'Active':'Inactive'}</span></td>
-          <td><span class="badge ${approvalBadge}">${esc(approval)}</span></td>
-          <td class="muted" style="font-size:12px">${esc(u.created_at)}</td>
+          <td><span class="badge ${approvalBadge}">${esc(approvalLabel)}</span></td>
+          <td class="muted" style="font-size:12px" title="${esc(IIUC.humanTime(u.created_at))}">${esc(IIUC.relativeTime(u.created_at))}</td>
           <td class="actions" data-id="${u.id}">
             <details class="row-menu"><summary aria-label="Actions for ${esc(u.display_name || u.email || '')}">⋯</summary><div class="row-menu-items">
             ${approvalActions}

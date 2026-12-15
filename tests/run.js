@@ -316,6 +316,35 @@ async function loginAs(port, email, password) {
     assert.ok(!(await get('SELECT * FROM live_locations WHERE user_id=?', [uid])), 'stale point should be deleted');
   });
 
+  await test('change-password: wrong current rejected; correct change keeps current session, drops others, and rotates credentials', async () => {
+    await seedUser({ email: 'changepw@iiuc.test', password: 'Password123!', display_name: 'ChangePw', role: 'student' });
+    const cookie = await loginAs(port, 'changepw@iiuc.test', 'Password123!');
+    const otherCookie = await loginAs(port, 'changepw@iiuc.test', 'Password123!');
+
+    const wrong = await jsonReq(port, 'POST', '/api/v1/auth/change-password', { currentPassword: 'WrongPass123!', newPassword: 'NewPassword123!' }, cookie);
+    assert.strictEqual(wrong.status, 403, JSON.stringify(wrong.body));
+    assert.strictEqual(wrong.body.error.code, 'INVALID_CURRENT_PASSWORD');
+    assert.strictEqual(wrong.body.error.message, 'Current password is incorrect');
+
+    const changed = await jsonReq(port, 'POST', '/api/v1/auth/change-password', { currentPassword: 'Password123!', newPassword: 'NewPassword123!' }, cookie);
+    assert.strictEqual(changed.status, 200, JSON.stringify(changed.body));
+    assert.strictEqual(changed.body.data.changed, true);
+
+    const me = await jsonReq(port, 'GET', '/api/v1/auth/me', null, cookie);
+    assert.strictEqual(me.status, 200, 'current session should survive password change');
+    const otherMe = await jsonReq(port, 'GET', '/api/v1/auth/me', null, otherCookie);
+    assert.strictEqual(otherMe.status, 401, 'other session should be destroyed on password change');
+
+    const out = await jsonReq(port, 'POST', '/api/v1/auth/logout', {}, cookie);
+    assert.strictEqual(out.status, 200, JSON.stringify(out.body));
+
+    const oldLogin = await jsonReq(port, 'POST', '/api/v1/auth/login', { email: 'changepw@iiuc.test', password: 'Password123!' });
+    assert.strictEqual(oldLogin.status, 401, 'old password should no longer work');
+
+    const newLogin = await jsonReq(port, 'POST', '/api/v1/auth/login', { email: 'changepw@iiuc.test', password: 'NewPassword123!' });
+    assert.strictEqual(newLogin.status, 200, JSON.stringify(newLogin.body));
+  });
+
   await new Promise((resolve) => server.close(resolve));
   try { db.close(); } catch {}
   const failed = results.filter((r) => !r.ok);

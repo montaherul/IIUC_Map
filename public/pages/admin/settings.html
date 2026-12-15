@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   
-<script>(function(){try{var t=localStorage.getItem('iiuc-theme');if(t!=='light'&&t!=='dark'&&t!=='system')t='system';var e=t==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;document.documentElement.dataset.theme=e;document.documentElement.style.colorScheme=e;}catch(_){document.documentElement.dataset.theme='dark';}})();</script>
+<script>(function(){try{document.documentElement.classList.add('shell-loading');setTimeout(function(){document.documentElement.classList.remove('shell-loading')},2500);var t=localStorage.getItem('iiuc-theme');if(t!=='light'&&t!=='dark'&&t!=='system')t='system';var e=t==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;document.documentElement.dataset.theme=e;document.documentElement.style.colorScheme=e;}catch(_){document.documentElement.dataset.theme='dark';}})();</script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../../css/app.css" />
   <link rel="stylesheet" href="../../css/atlas.css" />
@@ -73,11 +73,29 @@
       const found = GROUP_META.find(g=>g[0] === p);
       return found ? found[1] : 'Other';
     }
+    const SETTINGS_LABELS = {
+      'map.strict_bounds': 'Strict bounds',
+    };
+    const SETTINGS_DESCRIPTIONS = {
+      'map.center_lat': "Latitude of the map's center point",
+      'map.center_lng': "Longitude of the map's center point",
+      'map.zoom': 'Default zoom level',
+      'map.max_zoom': 'Maximum zoom level',
+      'map.bounds_ne_lat': 'North-east bound latitude',
+      'map.bounds_ne_lng': 'North-east bound longitude',
+      'map.bounds_sw_lat': 'South-west bound latitude',
+      'map.bounds_sw_lng': 'South-west bound longitude',
+      'map.strict_bounds': 'When on, the map view stays inside the bounds above',
+      'location.stale_seconds': 'Seconds before a shared point is treated as old and hidden',
+    };
     function labelOf(key){
+      if (SETTINGS_LABELS[key]) return SETTINGS_LABELS[key];
       const rest = String(key).includes('.') ? String(key).slice(String(key).indexOf('.') + 1) : String(key);
       const t = rest.replace(/_/g, ' ');
       return t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
     }
+    function descOf(key){ return SETTINGS_DESCRIPTIONS[key] || labelOf(key); }
+    function isBoundsKey(key){ return String(key).startsWith('map.bounds_'); }
     function isDevKey(key){ return key.includes('debounce') || key.includes('url') || key.includes('attribution'); }
     async function loadSettings(){
       const d = await api('/api/v1/admin/settings');
@@ -95,13 +113,16 @@
           const value = settings[key];
           const isBool = typeof value === 'boolean';
           const isObj = typeof value === 'object' && value !== null;
+          const descHtml = `<div class="muted" style="font-size:12px">${esc(descOf(key))}</div>`;
           let input;
           if (isBool){
-            input = `<label class="row"><input type="checkbox" name="${esc(key)}" data-key="${esc(key)}" ${value?'checked':''} /> <span>${esc(labelOf(key))}</span></label>`;
+            input = `<label class="row"><input type="checkbox" name="${esc(key)}" data-key="${esc(key)}" ${value?'checked':''} /> <span>${esc(labelOf(key))}</span></label>${descHtml}`;
           } else if (isObj){
-            input = `<label>${esc(labelOf(key))}<textarea name="${esc(key)}" data-key="${esc(key)}">${esc(JSON.stringify(value,null,2))}</textarea></label>`;
+            input = `<label>${esc(labelOf(key))}<textarea name="${esc(key)}" data-key="${esc(key)}">${esc(JSON.stringify(value,null,2))}</textarea></label>${descHtml}`;
           } else {
-            input = `<label>${esc(labelOf(key))}<input name="${esc(key)}" data-key="${esc(key)}" type="text" value="${esc(String(value))}" /></label>`;
+            const textValue = value == null ? '' : String(value);
+            const ph = isBoundsKey(key) && textValue === '' ? ' placeholder="Not set — campus default applies"' : '';
+            input = `<label>${esc(labelOf(key))}<input name="${esc(key)}" data-key="${esc(key)}" type="text" value="${esc(textValue)}"${ph} /></label>${descHtml}`;
           }
           return `<div class="settings-kv">${input}</div>`;
         }).join('');

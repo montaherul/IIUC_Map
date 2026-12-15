@@ -10,9 +10,9 @@ use serde_json::{json, Value};
 
 use crate::{
     auth::{
-        self, build_cookie, create_session, destroy_session, find_user_by_email, get_session_user,
-        hash_password, insert_sharing_preferences, insert_user, now_iso, role_id_by_name,
-        verify_password,
+        self, build_cookie, create_session, destroy_other_sessions, destroy_session,
+        find_user_by_email, get_session_user, hash_password, insert_sharing_preferences,
+        insert_user, now_iso, role_id_by_name, update_user_password_hash, verify_password,
     },
     error::{ok, ApiError, ApiResult},
     state::AppState,
@@ -24,6 +24,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/register", post(register))
         .route("/login", post(login))
         .route("/logout", post(logout))
+        .route("/change-password", post(change_password))
         .route("/me", get(me))
         .with_state(state)
 }
@@ -193,6 +194,51 @@ async fn logout(
     }
     let (cookie_name, cookie_val) = clear_cookie_header(&state);
     Ok(([(cookie_name, cookie_val)], ok(json!({ "loggedOut": true }))))
+}
+
+async fn change_password(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    ext: Extensions,
+    Json(body): Json<Value>,
+) -> ApiResult<Json<Value>> {
+    let user = auth::require_auth(&ext)?;
+
+    let current_password = match body.get("currentPassword") {
+        Some(Value::String(s)) if !s.is_empty() => s.clone(),
+        Some(Value::String(_)) => return Err(ApiError::validation("currentPassword is required")),
+        Some(_) => return Err(ApiError::validation("currentPassword must be a string")),
+        None => return Err(ApiError::validation("currentPassword is required")),
+    };
+    let new_password =
+        validation::validate_password(body.get("newPassword").unwrap_or(&Value::Null), true)?
+            .ok_or_else(|| ApiError::validation("password is required"))?;
+
+    let record = get_session_user(&state.db, user.id)
+        .await?
+        .ok_or_else(ApiError::unauthorized)?;
+
+    let matches = verify_password(&current_password, &record.password_hash).await?;
+    if !matches {
+        return Err(ApiError::new(
+            axum::http::StatusCode::FORBIDDEN,
+            "INVALID_CURRENT_PASSWORD",
+            "Current password is incorrect",
+        ));
+    }
+
+    let hash = hash_password(&new_password).await?;
+    update_user_password_hash(&state.db, user.id, &hash, &now_iso()).await?;
+
+    let current_token = cookie_value(&headers, &state.config.session_cookie_name);
+    destroy_other_sessions(
+        &state,
+        user.id,
+        current_token.as_deref(),
+    )
+    .await?;
+
+    Ok(ok(json!({ "changed": true })))
 }
 
 async fn me(

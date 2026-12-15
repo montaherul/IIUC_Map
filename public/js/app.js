@@ -532,6 +532,7 @@
     updateBadges();
     window.addEventListener('online', updateBadges);
     window.addEventListener('offline', updateBadges);
+    document.documentElement.classList.remove('shell-loading');
     return { config: cfg, user: state.user, shell };
   }
 

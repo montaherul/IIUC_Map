@@ -679,3 +679,4 @@ body.shell-open .shell-overlay { opacity: 1; visibility: visible; pointer-events
   height: 220px; border: 1px solid var(--line); border-radius: var(--radius-md);
   background: var(--panel-soft);
 }
+html.shell-loading body{visibility:hidden}

@@ -14,8 +14,13 @@
     s = s
       .replace(/\bExtention\b/gi, 'Extension')
       .replace(/\bShaheeed\b/gi, 'Shaheed')
-      .replace(/\bStaffs\b/gi, 'Staff');
+      .replace(/\bStaffs\b/gi, 'Staff')
+      .replace(/\biiuc\b/gi, 'IIUC');
+    if (s) s = s.charAt(0).toUpperCase() + s.slice(1);
     s = s.replace(/\s+/g, ' ').trim();
+    if (s.length > 45 && s.indexOf(',') >= 0) {
+      s = s.slice(0, s.indexOf(',')).trim();
+    }
     return s;
   }
 
@@ -105,6 +110,7 @@
     if (/(playground|play\s*field|\bsports?\b|stadium|\bgym\b|\bfield\b|\bground\b|\bcourt\b)/.test(name)) return 'Sports & outdoors';
     if (/(\bgate\b|\bbridge\b|parking|\btransport\b|\bbus\b|\broad\b)/.test(name)) return 'Roads & getting around';
     if (/(admin|office|reception|\bbank\b|admission)/.test(name)) return 'Admin & services';
+    if (/(medical|clinic|health)/.test(name)) return 'Admin & services';
 
     var kind = derivedKind(p);
     if (kind === 'building') return 'Academic buildings';
@@ -206,7 +212,10 @@
     list.forEach(function (p) {
       if (!isDirectoryPlace(p)) return;
       var displayName = cleanName(getName(p));
-      var key = normalizeKey(displayName);
+      // Dedupe key only (display name unchanged): drop a trailing ", IIUC"
+      // and everything from the first comma onward, so
+      // "Female Academic Zone" and "Female Academic Zone, IIUC" dedupe to one.
+      var key = normalizeKey(displayName.toLowerCase().replace(/,\s*iiuc\s*$/, '').split(',')[0]);
       if (!key || seen[key]) return;
       seen[key] = true;
 

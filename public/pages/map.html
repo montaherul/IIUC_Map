@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>Map · IIUC Live Campus Map</title>
-  <script>(function(){try{var t=localStorage.getItem('iiuc-theme');if(t!=='light'&&t!=='dark'&&t!=='system')t='system';var e=t==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;document.documentElement.dataset.theme=e;document.documentElement.style.colorScheme=e;}catch(_){document.documentElement.dataset.theme='dark';}})();</script>
+  <script>(function(){try{document.documentElement.classList.add('shell-loading');setTimeout(function(){document.documentElement.classList.remove('shell-loading')},2500);var t=localStorage.getItem('iiuc-theme');if(t!=='light'&&t!=='dark'&&t!=='system')t='system';var e=t==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;document.documentElement.dataset.theme=e;document.documentElement.style.colorScheme=e;}catch(_){document.documentElement.dataset.theme='dark';}})();</script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1648,6 +1648,16 @@
         longitude: ll ? ll[1] : null,
       });
     }
+    function humanizeDetailDescription(description) {
+      const text = String(description || '');
+      const m = /^\s*([A-Za-z]+):\s*(.+)$/.exec(text);
+      if (!m) return text;
+      const keys = { amenity: true, building: true, highway: true, tourism: true, leisure: true, shop: true, craft: true };
+      if (!keys[m[1].toLowerCase()]) return text;
+      const value = m[2].trim();
+      if (value === 'yes') return '';
+      return value ? value.charAt(0).toUpperCase() + value.slice(1) : '';
+    }
     function showPlaceDetail(detail) {
       detail = detail || {};
       if (!placeDetailEl) return;
@@ -1667,7 +1677,7 @@
       detailLatLng = lat != null && lng != null ? [lat, lng] : null;
       if (titleEl) titleEl.textContent = detail.title || detail.name || 'Place';
       if (categoryEl) categoryEl.textContent = detail.category || '';
-      if (descEl) { descEl.textContent = detail.description || ''; descEl.hidden = !detail.description; }
+      if (descEl) { const descText = humanizeDetailDescription(detail.description || ''); descEl.textContent = descText; descEl.hidden = !descText; }
       if (flyBtn) flyBtn.disabled = !detailLatLng;
       currentDetailPlace = { name: detail.title || detail.name || 'Place', latitude: lat, longitude: lng, category: detail.category || '' };
       if (lat != null && lng != null) pushRecentPlace(currentDetailPlace);
