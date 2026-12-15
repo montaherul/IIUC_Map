@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>Map · IIUC Live Campus Map</title>
+  <script>(function(){try{var t=localStorage.getItem('iiuc-theme');if(t!=='light'&&t!=='dark'&&t!=='system')t='system';var e=t==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;document.documentElement.dataset.theme=e;document.documentElement.style.colorScheme=e;}catch(_){document.documentElement.dataset.theme='dark';}})();</script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -201,6 +202,23 @@
       }],
     };
 
+    // Client-side basemaps appended to the server-provided list when missing
+    // (v3 Phase 1). carto-dark pairs with the dark theme; satellite is an
+    // explicit user choice that theme swaps never override.
+    const TILE_CLIENT_PROVIDERS = [
+      { id: 'carto-dark', label: 'Dark map', urlTemplate: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', attribution: '&copy; OpenStreetMap contributors &copy; CARTO', minZoom: 0, maxZoom: 19, subdomains: 'abcd' },
+      { id: 'satellite', label: 'Satellite', urlTemplate: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attribution: 'Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics', minZoom: 0, maxZoom: 19 },
+    ];
+
+    function mergeClientTileProviders(config) {
+      if (!config || !Array.isArray(config.providers)) return config;
+      const ids = new Set(config.providers.map((provider) => provider.id));
+      TILE_CLIENT_PROVIDERS.forEach((provider) => {
+        if (!ids.has(provider.id)) config.providers.push(Object.assign({}, provider));
+      });
+      return config;
+    }
+
     const tileState = {
       config: TILE_DEFAULT,
       provider: null,
@@ -263,10 +281,18 @@
     function preferredTileProviderId(config) {
       let fromUrl = null;
       try { fromUrl = new URL(location.href).searchParams.get('tiles'); } catch (_) {}
-      const candidates = [fromUrl, storageGet(TILE_PROVIDER_STORAGE_KEY), config.defaultProvider];
-      for (const candidate of candidates) {
-        if (candidate && tileProviderById(config, candidate)) return candidate;
-      }
+      if (fromUrl && tileProviderById(config, fromUrl)) return fromUrl;
+      const stored = storageGet(TILE_PROVIDER_STORAGE_KEY);
+      // Stored theme-swappable ids (osm-standard/osm-de/carto-dark) follow the
+      // effective theme instead; stored non-swappable ids (e.g. satellite)
+      // are an explicit user choice and win.
+      const themeSwappable = ['osm-standard', 'osm-de', 'carto-dark'];
+      if (stored && !themeSwappable.includes(stored) && tileProviderById(config, stored)) return stored;
+      const effective = (document.documentElement && document.documentElement.dataset && document.documentElement.dataset.theme) || null;
+      if (effective === 'dark' && tileProviderById(config, 'carto-dark')) return 'carto-dark';
+      if (effective === 'light' && tileProviderById(config, 'osm-standard')) return 'osm-standard';
+      if (config.defaultProvider && tileProviderById(config, config.defaultProvider)) return config.defaultProvider;
+      if (stored && tileProviderById(config, stored)) return stored;
       return (config.providers && config.providers[0] && config.providers[0].id) || TILE_DEFAULT.defaultProvider;
     }
 
@@ -311,6 +337,7 @@
         minZoom: provider.minZoom != null ? provider.minZoom : 0,
         maxZoom: provider.maxZoom != null ? provider.maxZoom : 19,
         attribution: provider.attribution,
+        subdomains: provider.subdomains || (provider.id === 'carto-dark' ? 'abcd' : undefined),
         // Request-reduction options: no retina duplication, no cache-busting,
         // no tile prefetching. Leaflet still honours provider cache headers.
         keepBuffer: 1,
@@ -442,6 +469,7 @@
       } catch (_) { /* fall back to the built-in provider below */ }
 
       tileState.config = config || TILE_DEFAULT;
+      mergeClientTileProviders(tileState.config);
       if (!config) setTileStatus('Base map configuration unavailable; using the built-in provider.', true);
 
       if (tileState.selectEl) {
@@ -459,6 +487,22 @@
         || tileState.config.providers[0];
       applyTileProvider(provider, { persist: false });
       storageSet(TILE_PROVIDER_STORAGE_KEY, provider.id);
+
+      if (!tileState._themeWired) {
+        tileState._themeWired = true;
+        window.addEventListener('iiuc-themechange', (event) => {
+          const effective = (event && event.detail && event.detail.effective)
+            || (document.documentElement && document.documentElement.dataset && document.documentElement.dataset.theme);
+          if (!effective || !tileState.provider) return;
+          const currentId = tileState.provider.id;
+          if (!['osm-standard', 'osm-de', 'carto-dark'].includes(currentId)) return;
+          const targetId = effective === 'dark' ? 'carto-dark' : 'osm-standard';
+          if (currentId === targetId) return;
+          const target = tileProviderById(tileState.config, targetId);
+          // Layer-only swap: applyTileProvider never moves center/zoom.
+          if (target) applyTileProvider(target);
+        });
+      }
     }
 
 

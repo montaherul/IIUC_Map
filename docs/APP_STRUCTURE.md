@@ -205,3 +205,118 @@ test-DB only, listed for completeness. Markers table holds 3 rows (ids 1–3).
 | 6 | Admin cleanup: Places rename, App settings grouping (§5.5), humanize tables/logs timestamps | Raw keys/ISO/ids/source lines everywhere |
 | 7 | Sharing defaults: Selected-people default + 3-label audiences (§5.1–2) | Default `all_authenticated`, 4–5 confusing labels |
 | 8 | QA: tests, then screenshots | **Screenshots deferred (no browser automation here)**; this audit is static-only; `npm test` 17/17 per lead baseline |
+
+---
+
+## v3 addendum (2026-12-15)
+
+This addendum is the v3 frozen spec and supersedes the v2 body (§1–§6) where they conflict;
+§1–§6 remain the historical audit record. The v2 doc had no separate §8 status section, so the
+v2-completed list below consolidates its §6 phase plan with the shipped facts carried into v3.
+
+### 1. What v2 already completed vs what v3 still adds
+
+**Done in v2 (do not rebuild):**
+
+- Shell menus: unified `renderShell`/`navGroups` shell for public, app, and admin variants.
+- Map-first workspace: the map is the app home base for signed-in users, not the old dashboard.
+- Sharing flow: consent, start/stop, and who-sees-me on Live Location/Profile; audiences
+  simplified to three labels (see §3 below) with Selected people as the default.
+- Settings merged into Profile: user `/settings` retired into Profile; admin settings page
+  labelled "App settings" in v2 (renamed again in v3, see below).
+- Admin list-first rebuild: admin pages rebuilt list-first on the shell (no raw dumps first).
+- Directory seeded at **39 curated places** (taxonomy in §3); test-account purge list (§4)
+  and banned-jargon list (§3) recorded and adopted as copy/data rules.
+- Teacher presented as the same user UI as students (no teacher-only surface; see §3).
+- Demo doc written and v2 archive retained, so v3 work is additive on a documented baseline.
+
+**What v3 still adds (this pass, unless marked gap in §4):**
+
+- Light/Dark/System themes per the frozen spec in §2, including a theme choice on Profile.
+- Remaining declutter: map layer counts and any residual debug/raw-count readouts on the map.
+- Map experience: category chips, directions, nearby places, and favourites.
+- Admin Places: bulk curation of the curated directory plus a map picker for coordinates.
+- Admin settings rename: "App settings" → **Site settings** (supersedes the v2 label).
+- Profile theme choice: Light / Dark / System control persisted per §2 (device-local pref).
+
+### 2. Frozen theme spec (for the CSS agent)
+
+Canonical tokens (15) plus the existing `public/css/app.css` aliases, which stay defined and
+must resolve to the canonical tokens (e.g. `--panel*`/`--control-bg*` → `--surface*`,
+`--muted` → `--text-muted`, `--line` → `--border`, `--warn` → `--warning`, `--accent*` →
+`--primary*`/`--primary-hover`, `--accent-text` retained for text on primary). The palette
+below is the intended spec; exact values may be refined in CSS if contrast checks require it,
+but the light/dark character must not change: light = airy green-tinted off-white page, white
+surfaces, deep-green primary; dark = green-black page, calmer (less glaring) green primary,
+sage muted text.
+
+| Token | Light | Dark |
+|---|---|---|
+| `--bg` | `#F5F7F5` (page) | `#0E1512` |
+| `--surface` | `#FFFFFF` | `#16221B` |
+| `--surface-2` | `#EDF2EE` | `#1C2A21` |
+| `--text` | `#15231C` | `#E6EFE9` |
+| `--text-muted` | `#5E6F66` | `#9DB3A6` (sage) |
+| `--border` | `#D7E1DA` | `#2C3E34` |
+| `--primary` | `#0B6B4F` | `#4CAF86` (calmer green) |
+| `--primary-hover` | `#09573F` | `#6BC79C` |
+| `--primary-soft` | `#E2F0E8` | `#1F3D30` |
+| `--success` | `#16794C` | `#63C78F` |
+| `--warning` | `#9A6700` | `#E8BC5A` |
+| `--danger` | `#B42318` | `#FF8A7A` |
+| `--info` | `#17637D` | `#82C7DC` |
+| `--focus` | `#0B6B4F` | `#8FD6AE` |
+| `--shadow` | `0 1px 2px rgba(11,43,32,.08), 0 8px 24px rgba(11,43,32,.08)` | `0 1px 2px rgba(0,0,0,.40), 0 8px 24px rgba(0,0,0,.35)` |
+
+Persistence and application (frozen behaviour):
+
+- Key: `localStorage["iiuc-theme"]` ∈ `light | dark | system`; missing/invalid ⇒ `system`
+  (= `prefers-color-scheme: dark` ? dark : light). Device-local only; not a server setting.
+- Applied **pre-paint**: a small inline head snippet on every page runs before body render,
+  resolves the stored pref, and sets `document.documentElement.dataset.theme` to the resolved
+  `light`/`dark` so there is no flash of the wrong theme.
+- The same resolution sets `document.documentElement.style.colorScheme` and updates
+  `<meta name="theme-color">` (`#F5F7F5` light / `#0E1512` dark).
+- Runtime changes (Profile choice, or OS scheme change while pref is `system`) update
+  `data-theme`/`color-scheme`/meta in place — no reload, no re-render of page content.
+
+### 3. Carried-over decisions — do not re-decide
+
+- **Default audience: Selected people.** Nobody is broadened silently; sharing with no
+  recipients selected must prompt rather than fall back to a wider audience.
+- **Audiences (exactly three UI labels):** "Students & teachers", "Teachers only",
+  "Selected" (people). No `all_authenticated`/`campus` options in UI.
+- **Directory = 39 curated places**, taxonomy of 8 categories in `places.js`: Academic
+  buildings; Admin & services; Library & study; Food & shops; Worship & landmarks;
+  Sports & outdoors; Halls & residence; Roads & getting around. (Geometry count in §4 is
+  unchanged: all drawn features still render on the map; 39 is the directory count only.)
+- **Junk denylist is directory-only:** denylisted/unnamed entries are excluded from the
+  directory, search, home preview, and 3D rail — underlying geometry is still drawn,
+  unlabelled. Denylisting is not deletion of map geometry.
+- **Teacher = same user UI.** No teacher-only page, nav item, or feature is promised or
+  built in v3; "teacher" remains a role value only (existing backend rooms/permissions).
+- **Markers concept kept, separate from Places** (own table/flow/admin moderation).
+  This supersedes the §5.4 recommendation to merge them into one Places concept.
+- **Change-password = documented gap:** there is no change-password API; Profile must not
+  fake a working form/button. Record the gap in UI/docs instead of implying it works.
+- **Screenshots deferred:** no browser automation in this environment; QA is static +
+  test-suite based, with visual screenshot checks explicitly out of scope (not "passed").
+
+### 4. Updated phase checklist — v3 Phases 0–8
+
+Status key: **done-in-v2** = shipped before v3 · **this pass** = v3 adds it · **gap** = known open item.
+
+| Phase | Scope | Status |
+|---|---|---|
+| 0 | Audit + decision freeze (this doc; audiences, 39-place taxonomy, theme spec) | done-in-v2 (decisions) + this pass (v3 addendum freezes theme/renames) |
+| 1 | Shell/nav cleanup: unified shell menus, badges removed, 3D nav fixed | done-in-v2 |
+| 2 | Copy/declutter of public + user pages: banned jargon (§3), privacy once, Settings→Profile | done-in-v2 |
+| 3 | Map workspace: category chips, directions, nearby, favourites; layer-count declutter | this pass |
+| 4 | Sharing flow: Selected default + 3 audiences on Profile/Live Location | done-in-v2 |
+| 5 | Directory curation: 39 places, 8 categories (`places.js`), junk denylist (directory-only) | done-in-v2 |
+| 6 | Admin: list-first rebuild + "App settings" (v2); Places bulk curation + map picker + Site settings rename | done-in-v2, remainder this pass |
+| 7 | Themes: Light/Dark/System tokens, `iiuc-theme` pre-paint apply, Profile theme choice | this pass |
+| 8 | QA/docs/archive: tests, demo doc, archive (v2); screenshots and change-password API | done-in-v2; screenshots + change-password = **gap** |
+
+Implementers: do not reopen §3 decisions or §2 token/persistence behaviour without a new
+dated addendum to this file; refine palette values in CSS only within the §2 intent.
