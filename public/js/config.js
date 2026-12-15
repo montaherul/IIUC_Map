@@ -59,8 +59,15 @@
   const derivedApiBase = !meta('iiuc-api-base') && basePath.endsWith('/public/pages')
     ? basePath.slice(0, -'/pages'.length)
     : '';
+  // Submission setup (Team 3): frontend on client port 3003, backend on
+  // server port 4003 — preconfigured so a fresh clone just works. When the
+  // page itself is served by the backend (port 4003), stay same-origin ('').
+  const isLocalHost = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  const localApiDefault = (!meta('iiuc-api-base') && !derivedApiBase && isLocalHost && location.port !== '4003')
+    ? 'http://localhost:4003'
+    : '';
   window.IIUC_RUNTIME_CONFIG = {
-    apiBaseUrl: meta('iiuc-api-base') || derivedApiBase,
+    apiBaseUrl: meta('iiuc-api-base') || derivedApiBase || localApiDefault,
     socketUrl: meta('iiuc-socket-url'),
     basePath,
   };

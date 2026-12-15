@@ -1,28 +1,37 @@
 ﻿# IIUC Live Campus Map
 
-Node.js + Express + SQLite + Socket.IO + Leaflet/OpenStreetMap scaffold for CSE-3634. The active server is `src/server.js` (serves API and `public/` pages).
+Live campus map for CSE-3634 (Team 3): Leaflet/MapLibre campus maps, opt-in live location sharing with audience privacy, markers, and admin management. Backends: **Rust** (`rust-backend/`, canonical) or Node.js/Express (`src/server.js`, reference) — same API, same SQLite database. Frontend is vanilla HTML/CSS/JS in `public/`.
 
-## Setup
+## Setup (clone → run, no manual port/API-URL changes)
 
-Prerequisites: Node.js 18+ (tested with Node 24), npm.
+**Assigned ports (Team 3): Client `3003` · Server `4003`** — preconfigured in `.env.example` and `public/js/config.js`; please don't change them for submission testing.
+
+### 1. Required software
+
+- **Node.js 18+** (tested with Node 24) + npm — client server and Node backend option.
+- **Rust stable** (rustup) — only for the Rust backend: <https://rustup.rs>.
+- No separate database installation: SQLite files are auto-created in `data/`.
+
+### 2. Install
 
 ```powershell
-cd "D:\IIUC Map\repo"
-npm install
-Copy-Item .env.example .env
+git clone https://github.com/montaherul/IIUC_Map.git
+cd IIUC_Map
+npm install          # only needed for the Node backend option; client needs no deps
+Copy-Item .env.example .env   # macOS/Linux: cp .env.example .env
 ```
 
-Edit `.env` before first run. At minimum set a strong `SESSION_SECRET`. For local bootstrap, `ADMIN_BOOTSTRAP_EMAIL` / `ADMIN_BOOTSTRAP_PASSWORD` create an admin on migrate if that email does not exist; change/remove after bootstrap.
+### 3. Environment variables
 
-## Environment
+Edit `.env` before first run. At minimum set a strong `SESSION_SECRET` (`openssl rand -hex 32`). `ADMIN_BOOTSTRAP_EMAIL` / `ADMIN_BOOTSTRAP_PASSWORD` create an admin on first migrate if that email does not exist; change/remove after bootstrap.
 
-`.env.example` keys:
+`.env.example` keys (defaults already match the assigned ports):
 
 | Variable | Purpose | Default/example |
 |---|---|---|
 | `NODE_ENV` | `development`/`production`/`test` | `development` |
-| `PORT`, `HOST` | HTTP bind | `3000`, `127.0.0.1` |
-| `BASE_URL`, `CORS_ORIGIN`/`CORS_ORIGINS` | Client/socket origin(s). Comma-separate for split deployment. | `http://localhost:3000` |
+| `PORT`, `HOST` | Server bind (Team 3 server port) | `4003`, `127.0.0.1` |
+| `BASE_URL`, `CORS_ORIGIN`/`CORS_ORIGINS` | Server URL / client origin(s) allowed | `http://localhost:4003` / `http://localhost:3003` |
 | `SESSION_SECRET` | Session signing secret (required for real use) | replace |
 | `DATABASE_PATH` | SQLite DB path (relative to repo root) | `./data/app.db` |
 | `SESSION_DB_PATH` | Session SQLite path | `./data/sessions.db` |
@@ -35,16 +44,52 @@ Edit `.env` before first run. At minimum set a strong `SESSION_SECRET`. For loca
 | `ADMIN_BOOTSTRAP_EMAIL/PASSWORD` | One-time bootstrap admin | local only |
 | `TILE_PROVIDER`, `TILE_ERROR_THRESHOLD`, `TILE_*` | Base-map provider and overrides | see `docs/MAP_TILES.md` |
 
-## Run
+### 4. Database setup (SQLite, automatic)
 
 ```powershell
-npm run migrate   # create schema + seed roles/categories/bootstrap admin
-npm run dev       # nodemon src/server.js
-# or
-npm start         # node src/server.js
+# Rust backend (run from repo root so .env is loaded):
+cargo run --manifest-path rust-backend/Cargo.toml -- migrate
+cargo run --manifest-path rust-backend/Cargo.toml -- seed-campus
+# Node backend alternative:
+npm run migrate
+npm run seed:campus
 ```
 
-Open `http://localhost:3000`.
+This creates `data/app.db` + `data/sessions.db`, applies the schema, seeds roles/categories/bootstrap admin, and loads the 183 campus features. (Migrations also run automatically when a server starts; `seed-campus` is needed once.)
+
+### 5. Run the client (frontend, port 3003)
+
+```powershell
+npm run client
+```
+
+Open **http://localhost:3003** — the frontend is preconfigured to call the API at `http://localhost:4003` (see `public/js/config.js`); no further configuration needed.
+
+### 6. Run the server (backend, port 4003) — pick one, in a second terminal
+
+Rust (canonical):
+
+```powershell
+cargo run --manifest-path rust-backend/Cargo.toml
+```
+
+Node alternative:
+
+```powershell
+npm start
+# or with auto-reload: npm run dev
+```
+
+Single-server shortcut: opening http://localhost:4003 directly also works (the backend serves the same frontend same-origin).
+
+## Run (legacy single-port, Node)
+
+```powershell
+npm run migrate
+npm start
+```
+
+Open `http://localhost:4003` (the `.env` `PORT`).
 
 Pages:
 - `/` landing
