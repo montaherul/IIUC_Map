@@ -43,6 +43,117 @@
     return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
+  // --- Theme (Light / Dark / System) ---
+  const THEME_STORAGE_KEY = 'iiuc-theme';
+  const THEME_MODES = ['light', 'dark', 'system'];
+  let themeMqWired = false;
+
+  function getTheme() {
+    try {
+      const t = localStorage.getItem(THEME_STORAGE_KEY);
+      return THEME_MODES.includes(t) ? t : 'system';
+    } catch (_) { return 'system'; }
+  }
+
+  function resolveTheme(mode) {
+    const m = THEME_MODES.includes(mode) ? mode : getTheme();
+    if (m !== 'system') return m;
+    try {
+      return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    } catch (_) { return 'dark'; }
+  }
+
+  function themeModeLabel(mode) {
+    return mode === 'light' ? 'Light' : mode === 'dark' ? 'Dark' : 'System';
+  }
+
+  function updateThemeToggleLabel(mode, effective) {
+    try {
+      if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
+      const btn = document.getElementById('themeToggle');
+      if (!btn) return;
+      const m = THEME_MODES.includes(mode) ? mode : getTheme();
+      const label = themeModeLabel(m);
+      btn.textContent = label;
+      if (typeof btn.setAttribute === 'function') btn.setAttribute('aria-label', `Theme: ${label} (click to change)`);
+      if (btn.dataset) {
+        btn.dataset.themeMode = m;
+        if (effective) btn.dataset.themeEffective = effective;
+      }
+    } catch (_) {}
+  }
+
+  function applyTheme(mode) {
+    const hasMode = THEME_MODES.includes(mode);
+    const m = hasMode ? mode : getTheme();
+    if (hasMode) { try { localStorage.setItem(THEME_STORAGE_KEY, m); } catch (_) {} }
+    const effective = resolveTheme(m);
+    try {
+      document.documentElement.dataset.theme = effective;
+      document.documentElement.style.colorScheme = effective;
+    } catch (_) {}
+    try {
+      let meta = typeof document.querySelector === 'function' ? document.querySelector('meta[name="theme-color"]') : null;
+      if (!meta && document.head && typeof document.createElement === 'function') {
+        meta = document.createElement('meta');
+        meta.setAttribute('name', 'theme-color');
+        document.head.appendChild(meta);
+      }
+      if (meta && typeof meta.setAttribute === 'function') {
+        meta.setAttribute('content', effective === 'light' ? '#F5F7F5' : '#0E1512');
+      }
+    } catch (_) {}
+    updateThemeToggleLabel(m, effective);
+    try {
+      if (typeof CustomEvent !== 'undefined' && typeof window.dispatchEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('iiuc-themechange', { detail: { mode: m, effective } }));
+      }
+    } catch (_) {}
+    return effective;
+  }
+
+  function injectThemeToggle() {
+    try {
+      const existing = document.getElementById('themeToggle');
+      if (existing) {
+        updateThemeToggleLabel(getTheme(), document.documentElement?.dataset?.theme);
+        return existing;
+      }
+      const header = document.querySelector('header');
+      if (!header) return null;
+      const btn = document.createElement('button');
+      btn.id = 'themeToggle';
+      btn.type = 'button';
+      btn.className = 'theme-toggle';
+      btn.setAttribute('aria-label', 'Theme: System (click to change)');
+      btn.textContent = 'System';
+      btn.addEventListener('click', () => {
+        const cur = getTheme();
+        const next = cur === 'light' ? 'dark' : cur === 'dark' ? 'system' : 'light';
+        applyTheme(next);
+      });
+      const nav = document.getElementById('app-nav') || header.querySelector('nav') || header;
+      nav.appendChild(btn);
+      updateThemeToggleLabel(getTheme(), document.documentElement?.dataset?.theme);
+      return btn;
+    } catch (_) { return null; }
+  }
+
+  function wireSystemThemeListener() {
+    if (themeMqWired) return;
+    themeMqWired = true;
+    try {
+      const mq = window.matchMedia('(prefers-color-scheme: dark)');
+      if (!mq) return;
+      const onChange = () => {
+        if (getTheme() === 'system') applyTheme('system');
+        else updateThemeToggleLabel(getTheme(), document.documentElement?.dataset?.theme);
+      };
+      if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onChange);
+      else if (typeof mq.addListener === 'function') mq.addListener(onChange);
+    } catch (_) {}
+  }
+
   function formObject(form) {
     const fd = new FormData(form);
     const out = {};
@@ -184,7 +295,7 @@
             { href: '/admin/categories', label: 'Categories' },
             { href: '/admin/locations', label: 'Locations' },
             { href: '/admin/logs', label: 'Logs' },
-            { href: '/admin/settings', label: 'App settings' },
+            { href: '/admin/settings', label: 'Site settings' },
             { href: '/admin/system-health', label: 'System health' },
           ] },
           { label: 'App', items: [
@@ -289,6 +400,8 @@
   }
 
   async function renderShell(opts) {
+    applyTheme();
+    wireSystemThemeListener();
     opts = opts || {};
     const cfg = await loadConfig();
     if (opts.publicOnly) state.user = null; else await loadSession();
@@ -367,6 +480,8 @@
         nav.querySelector('[data-logout]')?.addEventListener('click', logout);
       }
     }
+
+    injectThemeToggle();
 
     const side = $('#side-nav') || $('#sideNav') || $('[data-shell-sidebar]');
     if (shell === 'app' && state.user && side) {
@@ -503,11 +618,13 @@
     });
   }
 
+  wireSystemThemeListener();
+
   window.IIUC = {
     $, $$, esc, api, apiUrl, appUrl, routePath, basePath: BASE_PATH,
     isCrossOriginApi, socketUrl, formObject, setNotice, noticeHtml,
     setLoading, loadConfig, loadSession, renderShell, roleHome, humanTime, relativeTime, navItems, navGroups, logout, connectSocket, state,
-    toast, confirmAction,
+    toast, confirmAction, getTheme, applyTheme,
   };
   window.api = api; window.$ = $; window.esc = esc; // compatibility for existing pages
 })();

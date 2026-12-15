@@ -8,7 +8,9 @@
   <title>Profile · IIUC Live Campus Map</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  
+<script>(function(){try{var t=localStorage.getItem('iiuc-theme');if(t!=='light'&&t!=='dark'&&t!=='system')t='system';var e=t==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;document.documentElement.dataset.theme=e;document.documentElement.style.colorScheme=e;}catch(_){document.documentElement.dataset.theme='dark';}})();</script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../css/app.css" />
   <link rel="stylesheet" href="../css/atlas.css" />
 </head>
@@ -39,6 +41,17 @@
         <section class="card" aria-labelledby="pfSecurityTitle">
           <h3 id="pfSecurityTitle">Security</h3>
           <p class="muted">Password changes aren't available yet. Ask an administrator to reset your password.</p>
+        </section>
+
+        <section class="card" aria-labelledby="pfThemeTitle">
+          <h3 id="pfThemeTitle">Theme</h3>
+          <p><label class="muted" for="pfThemeSelect">Theme</label></p>
+          <select id="pfThemeSelect" aria-label="Theme">
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+            <option value="system" selected>System</option>
+          </select>
+          <p id="pfThemeNote" class="muted">Applies to this device and browser.</p>
         </section>
 
         <section class="card" aria-labelledby="pfShareTitle">
@@ -97,6 +110,43 @@
       document.getElementById('logoutBtn')?.addEventListener('click', async () => {
         try { await IIUC.api('/api/v1/auth/logout', { method: 'POST' }); } catch (_) {}
         location.href = IIUC.appUrl('/login');
+      });
+
+      // Theme picker (guarded so the page never breaks if helpers are absent)
+      const pfThemeSelect = $id('pfThemeSelect');
+      const pfThemeNote = $id('pfThemeNote');
+      const PF_THEME_HELPER = 'Applies to this device and browser.';
+      let pfThemeNoteTimer = null;
+      function pfCurrentTheme() {
+        try {
+          if (window.IIUC && typeof IIUC.getTheme === 'function') {
+            const t = IIUC.getTheme();
+            if (t === 'light' || t === 'dark' || t === 'system') return t;
+          }
+        } catch (_) {}
+        return 'system';
+      }
+      function pfSyncThemeSelect(mode) {
+        if (!pfThemeSelect) return;
+        pfThemeSelect.value = (mode === 'light' || mode === 'dark' || mode === 'system') ? mode : pfCurrentTheme();
+      }
+      if (pfThemeSelect) {
+        pfSyncThemeSelect();
+        pfThemeSelect.addEventListener('change', () => {
+          const mode = pfThemeSelect.value;
+          try {
+            if (window.IIUC && typeof IIUC.applyTheme === 'function') IIUC.applyTheme(mode);
+          } catch (_) {}
+          pfSyncThemeSelect(mode);
+          if (pfThemeNote) {
+            pfThemeNote.textContent = 'Theme updated. ' + PF_THEME_HELPER;
+            if (pfThemeNoteTimer) clearTimeout(pfThemeNoteTimer);
+            pfThemeNoteTimer = setTimeout(() => { pfThemeNote.textContent = PF_THEME_HELPER; }, 2000);
+          }
+        });
+      }
+      window.addEventListener('iiuc-themechange', (e) => {
+        pfSyncThemeSelect(e && e.detail ? e.detail.mode : undefined);
       });
 
       let shell;

@@ -7,9 +7,12 @@
   <title>Admin · Campus - IIUC Live Campus Map</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  
+<script>(function(){try{var t=localStorage.getItem('iiuc-theme');if(t!=='light'&&t!=='dark'&&t!=='system')t='system';var e=t==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;document.documentElement.dataset.theme=e;document.documentElement.style.colorScheme=e;}catch(_){document.documentElement.dataset.theme='dark';}})();</script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../../css/app.css" />
   <link rel="stylesheet" href="../../css/atlas.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
 </head>
 <body class="admin-page">
   <div class="app-shell">
@@ -37,6 +40,7 @@
       </aside>
       <main class="admin-main">
         <p id="msg" class="status"></p>
+        <p class="muted">Places are the campus buildings and facilities on the map. Hiding one removes it from the student directory; its outline stays on the map.</p>
         <div class="card">
           <h3 style="margin-top:0">Campus locations</h3>
           <form id="filterForm" class="row">
@@ -53,10 +57,18 @@
             <button type="button" class="secondary" data-qf="dup">Duplicates</button>
             <button type="button" class="secondary" data-qf="unnamed">Unnamed</button>
           </div>
+          <div id="placeBulkBar" class="place-bulk-bar" hidden>
+            <span id="placeBulkCount" class="muted">0 selected</span>
+            <button type="button" id="placeBulkHide">Hide from directory</button>
+            <button type="button" id="placeBulkShow">Show in directory</button>
+            <button type="button" id="placeBulkVerify">Mark verified</button>
+            <button type="button" id="placeBulkDelete" class="danger">Delete</button>
+          </div>
           <div class="table-wrap"><table id="campusTable">
-            <thead><tr><th>Place</th><th>Category</th><th>Directory</th><th>Verified</th><th>Active</th><th>Coordinates</th><th>Actions</th></tr></thead>
+            <thead><tr><th class="place-select-col"><input type="checkbox" id="placeSelectAll" class="place-select-all" aria-label="Select all places on this page" /></th><th>Place</th><th>Category</th><th>Directory</th><th>Verified</th><th>Active</th><th>Coordinates</th><th>Actions</th></tr></thead>
             <tbody id="campusList"></tbody>
           </table></div>
+          <p class="muted" style="font-size:12px;margin:8px 0 0">Hiding a place removes it from the student directory; its outline stays on the map.</p>
           <div class="row" style="margin-top:8px;gap:8px">
             <button id="campusPrev" disabled>Prev</button>
             <span id="campusPageInfo" class="muted"></span>
@@ -68,8 +80,12 @@
           <form id="campusForm" class="form-grid">
             <input type="hidden" name="id" />
             <label>Name<input name="name" required /></label>
-            <label>Latitude<input name="latitude" type="number" step="any" required placeholder="22.4966" /></label>
-            <label>Longitude<input name="longitude" type="number" step="any" required placeholder="91.7214" /></label>
+            <label>Latitude<input name="latitude" type="number" step="any" required placeholder="Click the map or type coordinates" /></label>
+            <label>Longitude<input name="longitude" type="number" step="any" required placeholder="Click the map or type coordinates" /></label>
+            <div class="place-picker-wrap">
+              <span class="muted" style="font-size:13px">Place on map</span>
+              <div id="placePickerMap" class="place-picker-map"></div>
+            </div>
             <label>Category<select name="categoryId"><option value="">None</option></select></label>
             <label>Source<input name="source" placeholder="survey / map / import" /></label>
             <label>Description<textarea name="description"></textarea></label>
@@ -83,6 +99,7 @@
     <footer class="admin-footer">IIUC Live Campus Map &middot; Admin</footer>
   </div>
   <script src="../../js/config.js"></script><script src="../../js/app.js"></script><script src="../../js/places.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script>
     const msg = $('#msg');
     function show(t, cls='status'){ msg.textContent=t; msg.className=cls; }
@@ -91,6 +108,10 @@
     let campusPage = 1;
     let quickFilter = 'all';
     const PAGE_SIZE = 25;
+    const selectedPlaceIds = new Set();
+    const PICKER_CENTER = [22.495154, 91.724368];
+    let pickerMap = null;
+    let pickerMarker = null;
     async function init(){
       try { const shell = await IIUC.renderShell({ requireAuth: true, roles: ['admin'] }); if (shell?.redirected || shell?.denied) return; } catch (_) {}
       try{
@@ -121,6 +142,7 @@
       f.isVerified.checked = !!item?.is_verified;
       f.isActive.checked = !!item?.is_active;
       $('#campusSave').textContent = item ? 'Update' : 'Create';
+      syncPickerToForm();
     }
     function cleanedName(i){
       const raw = i.name || '';
@@ -140,13 +162,94 @@
       return rows;
     }
     function fmtCoord(v){ const n = Number(v); return v == null || v === '' || Number.isNaN(n) ? '-' : n.toFixed(5); }
+    function getPageRows(){
+      const filtered = getFilteredCampus();
+      const start = (campusPage - 1) * PAGE_SIZE;
+      return filtered.slice(start, start + PAGE_SIZE);
+    }
+    function syncSelectionUI(pageRows){
+      const rows = pageRows || getPageRows();
+      const bar = $('#placeBulkBar');
+      const count = $('#placeBulkCount');
+      const header = $('#placeSelectAll');
+      bar.hidden = selectedPlaceIds.size === 0;
+      count.textContent = `${selectedPlaceIds.size} selected`;
+      const pageSelected = rows.filter(i=>selectedPlaceIds.has(String(i.id))).length;
+      header.checked = rows.length > 0 && pageSelected === rows.length;
+      header.indeterminate = pageSelected > 0 && pageSelected < rows.length;
+    }
+    function clearSelection(){
+      selectedPlaceIds.clear();
+      document.querySelectorAll('.place-select').forEach(cb=>{ cb.checked = false; });
+      syncSelectionUI();
+    }
+    async function runBulk(label, operation){
+      const ids = [...selectedPlaceIds];
+      if (!ids.length) return;
+      const results = await Promise.allSettled(ids.map(id=>operation(id)));
+      const failed = results.filter(r=>r.status === 'rejected').length;
+      const ok = results.length - failed;
+      const text = failed ? `${label}: ${ok} done, ${failed} failed.` : `${label}: ${ok} done.`;
+      if (window.IIUC && IIUC.toast) IIUC.toast(text, failed ? 'error' : 'success');
+      show(text, failed ? 'status error' : 'status ok');
+      clearSelection();
+      await loadCampus();
+    }
+    function formLatLng(){
+      const f = $('#campusForm');
+      if (!f || f.latitude.value === '' || f.longitude.value === '') return null;
+      const lat = Number(f.latitude.value);
+      const lng = Number(f.longitude.value);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+      if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+      return [lat, lng];
+    }
+    function initPlacePicker(){
+      if (pickerMap || typeof L === 'undefined') return;
+      const el = $('#placePickerMap');
+      if (!el) return;
+      const ll = formLatLng();
+      pickerMap = L.map('placePickerMap').setView(ll || PICKER_CENTER, ll ? 17 : 16);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
+      }).addTo(pickerMap);
+      if (ll) pickerMarker = L.marker(ll).addTo(pickerMap);
+      pickerMap.on('click', (e)=>{
+        const f = $('#campusForm');
+        f.latitude.value = e.latlng.lat.toFixed(6);
+        f.longitude.value = e.latlng.lng.toFixed(6);
+        if (pickerMarker) pickerMarker.setLatLng(e.latlng);
+        else pickerMarker = L.marker(e.latlng).addTo(pickerMap);
+      });
+      const f = $('#campusForm');
+      [f.latitude, f.longitude].forEach(inp=>inp.addEventListener('input', ()=>{
+        const p = formLatLng();
+        if (!p || !pickerMap) return;
+        if (pickerMarker) pickerMarker.setLatLng(p);
+        else pickerMarker = L.marker(p).addTo(pickerMap);
+      }));
+      setTimeout(()=>{ try{ pickerMap.invalidateSize(); }catch(_){} }, 0);
+    }
+    function syncPickerToForm(){
+      if (typeof L === 'undefined') return;
+      if (!pickerMap){ initPlacePicker(); return; }
+      const ll = formLatLng();
+      if (ll){
+        if (pickerMarker) pickerMarker.setLatLng(ll);
+        else pickerMarker = L.marker(ll).addTo(pickerMap);
+        pickerMap.setView(ll, Math.max(pickerMap.getZoom() || 16, 16));
+      } else {
+        if (pickerMarker){ pickerMap.removeLayer(pickerMarker); pickerMarker = null; }
+        pickerMap.setView(PICKER_CENTER, 16);
+      }
+    }
     function renderCampus(){
       const filtered = getFilteredCampus();
       const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
       if (campusPage > totalPages) campusPage = totalPages;
       if (campusPage < 1) campusPage = 1;
-      const start = (campusPage - 1) * PAGE_SIZE;
-      const pageRows = filtered.slice(start, start + PAGE_SIZE);
+      const pageRows = getPageRows();
       const tbody = $('#campusList');
       tbody.innerHTML = pageRows.map(i=>{
         const active = !!i.is_active;
@@ -154,6 +257,7 @@
         const category = window.IIUCPlaces ? IIUCPlaces.studentCategory(i) : (i.category_name || 'uncategorized');
         const inDirectory = !!(window.IIUCPlaces && IIUCPlaces.isDirectoryPlace(i));
         return `<tr>
+          <td><input type="checkbox" class="place-select" value="${i.id}" ${selectedPlaceIds.has(String(i.id)) ? 'checked' : ''} aria-label="Select ${esc(displayName)}" /></td>
           <td><b>${esc(displayName)}</b></td>
           <td>${esc(category || 'uncategorized')}</td>
           <td><span class="badge ${inDirectory?'ok':''}">${inDirectory?'Yes':'No'}</span></td>
@@ -162,7 +266,7 @@
           <td class="coords">${fmtCoord(i.latitude)}, ${fmtCoord(i.longitude)}</td>
           <td class="actions"><button data-edit="${i.id}">Edit</button><button class="danger" data-del="${i.id}">${active?'Deactivate':'Activate'}</button></td>
         </tr>`;
-      }).join('') || '<tr><td colspan="7" class="empty">No campus locations.</td></tr>';
+      }).join('') || '<tr><td colspan="8" class="empty">No campus locations.</td></tr>';
       $('#campusPageInfo').textContent = filtered.length ? `Page ${campusPage} of ${totalPages}` : 'No places';
       $('#campusPrev').disabled = campusPage <= 1;
       $('#campusNext').disabled = campusPage >= totalPages;
@@ -178,6 +282,14 @@
           await loadCampus(); show(item.is_active?'Location deactivated.':'Location activated.','status ok'); IIUC.toast(item.is_active?'Location deactivated.':'Location activated.', 'success');
         } catch(e){ show(e.message,'status error'); }
       });
+      document.querySelectorAll('.place-select').forEach(cb=>{
+        cb.onchange = ()=>{
+          if (cb.checked) selectedPlaceIds.add(String(cb.value));
+          else selectedPlaceIds.delete(String(cb.value));
+          syncSelectionUI(pageRows);
+        };
+      });
+      syncSelectionUI(pageRows);
     }
     async function loadCampus(){
       const params = new URLSearchParams();
@@ -225,6 +337,25 @@
     $('#filterForm').onsubmit = async (e)=>{ e.preventDefault(); await loadCampus(); };
     $('#fRefresh').onclick = async ()=>{ await loadCampus(); };
     $('#logout').onclick = async ()=>{ try{ await api('/api/v1/auth/logout',{method:'POST'}); location.href=(window.IIUC&&IIUC.appUrl?IIUC.appUrl('/login'):'/login'); } catch(e){ show(e.message,'status error'); } };
+    $('#placeSelectAll').onchange = (e)=>{
+      const rows = getPageRows();
+      rows.forEach(i=>{
+        if (e.target.checked) selectedPlaceIds.add(String(i.id));
+        else selectedPlaceIds.delete(String(i.id));
+      });
+      document.querySelectorAll('.place-select').forEach(cb=>{ cb.checked = selectedPlaceIds.has(String(cb.value)); });
+      syncSelectionUI(rows);
+    };
+    $('#placeBulkHide').onclick = ()=>runBulk('Hidden from directory', id=>api(`/api/v1/campus/${id}`,{method:'PATCH',body:JSON.stringify({isActive:false})}));
+    $('#placeBulkShow').onclick = ()=>runBulk('Shown in directory', id=>api(`/api/v1/campus/${id}`,{method:'PATCH',body:JSON.stringify({isActive:true})}));
+    $('#placeBulkVerify').onclick = ()=>runBulk('Marked verified', id=>api(`/api/v1/campus/${id}`,{method:'PATCH',body:JSON.stringify({isVerified:true})}));
+    $('#placeBulkDelete').onclick = async ()=>{
+      const ids = [...selectedPlaceIds];
+      if (!ids.length) return;
+      if (!(await IIUC.confirmAction(`Delete ${ids.length} selected place(s)? This cannot be undone.`, 'Delete'))) return;
+      await runBulk('Deleted', id=>api(`/api/v1/campus/${id}`,{method:'DELETE'}));
+    };
+    initPlacePicker();
     init();
   </script>
 </body>

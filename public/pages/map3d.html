@@ -8,6 +8,7 @@
   <title>3D Map · IIUC Live Campus Map</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <script>(function(){try{var t=localStorage.getItem('iiuc-theme');if(t!=='light'&&t!=='dark'&&t!=='system')t='system';var e=t==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;document.documentElement.dataset.theme=e;document.documentElement.style.colorScheme=e;}catch(_){document.documentElement.dataset.theme='dark';}})();</script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../vendor/maplibre/maplibre-gl.css" />
   <link rel="stylesheet" href="../css/app.css" />
@@ -190,12 +191,17 @@
       function activeProvider() {
         return providerById(state.providerId) || { id:'osm-standard', label:'OpenStreetMap Standard', urlTemplate:'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution:'&copy; OpenStreetMap contributors', minZoom:0, maxZoom:19 };
       }
+      function rasterTileUrl(provider) {
+        // MapLibre raster templates have no {s}/{r} placeholders (Leaflet-only).
+        return String((provider && provider.urlTemplate) || '').replace('{s}', 'a').replace('{r}', '');
+      }
       function rasterStyle(provider) {
+        var isLight = document.documentElement && document.documentElement.dataset && document.documentElement.dataset.theme === 'light';
         return {
           version: 8,
-          sources: { basemap: { type:'raster', tiles:[provider.urlTemplate], tileSize:256, minzoom:provider.minZoom||0, maxzoom:provider.maxZoom||19, attribution:provider.attribution } },
+          sources: { basemap: { type:'raster', tiles:[rasterTileUrl(provider)], tileSize:256, minzoom:provider.minZoom||0, maxzoom:provider.maxZoom||19, attribution:provider.attribution } },
           layers: [
-            { id:'background', type:'background', paint:{'background-color':'#0b1220'} },
+            { id:'background', type:'background', paint:{'background-color': isLight ? '#F5F7F5' : '#0E1512'} },
             { id:'basemap', type:'raster', source:'basemap', paint:{'raster-opacity':0.84,'raster-saturation':-0.3,'raster-contrast':0.05} }
           ]
         };
@@ -268,20 +274,42 @@
       function populateProviders() {
         var tiles = (state.config && state.config.tiles) || {};
         var providers = tiles.providers || [];
+        tiles.providers = providers;
+        // Client-side basemaps appended when the server list omits them (v3 Phase 1).
+        var clientProviders = [
+          { id:'carto-dark', label:'Dark map', urlTemplate:'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', attribution:'&copy; OpenStreetMap contributors &copy; CARTO', minZoom:0, maxZoom:19 },
+          { id:'satellite', label:'Satellite', urlTemplate:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attribution:'Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics', minZoom:0, maxZoom:19 }
+        ];
+        clientProviders.forEach(function (p) {
+          for (var i=0;i<providers.length;i++) if (providers[i].id===p.id) return;
+          providers.push(p);
+        });
         var select = $('tileProvider');
         select.innerHTML = providers.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.label) + '</option>'; }).join('');
         var saved = '';
         try { saved = localStorage.getItem(STORAGE_KEY) || ''; } catch (_) {}
+        function hasProvider(id) {
+          for (var i=0;i<providers.length;i++) if (providers[i].id===id) return true;
+          return false;
+        }
         var chosen = null;
-        for (var i=0;i<providers.length;i++) if (providers[i].id===saved) { chosen = saved; break; }
-        if (!chosen) chosen = tiles.defaultProvider || (providers[0] && providers[0].id);
+        var swappable = { 'osm-standard': true, 'osm-de': true, 'carto-dark': true };
+        if (saved && hasProvider(saved) && !swappable[saved]) {
+          chosen = saved;
+        } else {
+          var effective = document.documentElement && document.documentElement.dataset && document.documentElement.dataset.theme;
+          if (effective === 'dark' && hasProvider('carto-dark')) chosen = 'carto-dark';
+          else if (effective === 'light' && hasProvider('osm-standard')) chosen = 'osm-standard';
+          else if (saved && hasProvider(saved)) chosen = saved;
+          else chosen = tiles.defaultProvider || (providers[0] && providers[0].id);
+        }
         state.providerId = chosen;
         select.value = chosen || '';
         updateTileLabel();
       }
       function updateTileLabel() {
         var p = activeProvider();
-        $('styleLabel').textContent = 'OSM Map';
+        $('styleLabel').textContent = (p.id === 'osm-standard' || p.id === 'osm-de') ? 'OSM Map' : (p.label || 'OSM Map');
         if (!state.tilesDown) setStatus('Connected / ' + p.label, 'ok');
       }
 
@@ -454,7 +482,7 @@
         hideNotice();
         if (state.map.getLayer('basemap')) state.map.removeLayer('basemap');
         if (state.map.getSource('basemap')) state.map.removeSource('basemap');
-        state.map.addSource('basemap', { type:'raster', tiles:[provider.urlTemplate], tileSize:256, minzoom:provider.minZoom||0, maxzoom:provider.maxZoom||19, attribution:provider.attribution });
+        state.map.addSource('basemap', { type:'raster', tiles:[rasterTileUrl(provider)], tileSize:256, minzoom:provider.minZoom||0, maxzoom:provider.maxZoom||19, attribution:provider.attribution });
         var before = state.map.getLayer('facility-fill') ? 'facility-fill' : undefined;
         state.map.addLayer({ id:'basemap', type:'raster', source:'basemap', paint:{'raster-opacity':0.84,'raster-saturation':-0.3,'raster-contrast':0.05} }, before);
         try { localStorage.setItem(STORAGE_KEY, provider.id); } catch (_) {}
@@ -507,6 +535,24 @@
         $('closeDetail').addEventListener('click', clearSelection);
         $('mobileMenu').addEventListener('click', function () { var open = $('rail').classList.toggle('open'); $('mobileMenu').setAttribute('aria-expanded', String(open)); });
         $('tileProvider').addEventListener('change', function (e) { applyProvider(e.target.value); });
+        // Theme swap reuses applyProvider (basemap source/layer only; campus
+        // 3D layers and camera are untouched). Satellite/custom choices stay.
+        window.addEventListener('iiuc-themechange', function (event) {
+          try {
+            var effective = (event && event.detail && event.detail.effective) || (document.documentElement && document.documentElement.dataset && document.documentElement.dataset.theme);
+            if (!effective || !state.map || !state.providerId) return;
+            if (state.map.isStyleLoaded && !state.map.isStyleLoaded()) return;
+            var cur = state.providerId;
+            if (cur !== 'osm-standard' && cur !== 'osm-de' && cur !== 'carto-dark') return;
+            var targetId = effective === 'dark' ? 'carto-dark' : 'osm-standard';
+            if (cur === targetId) return;
+            var target = providerById(targetId);
+            if (!target || target.id !== targetId) return;
+            var sel = $('tileProvider');
+            if (sel) sel.value = targetId;
+            applyProvider(targetId);
+          } catch (_) {}
+        });
         $('searchInput').addEventListener('input', function (e) { state.search = e.target.value || ''; renderList(); });
         Array.prototype.forEach.call(document.querySelectorAll('[data-filter]'), function (btn) {
           btn.addEventListener('click', function () {

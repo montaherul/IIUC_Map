@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>Map · IIUC Live Campus Map</title>
+  <script>(function(){try{var t=localStorage.getItem('iiuc-theme');if(t!=='light'&&t!=='dark'&&t!=='system')t='system';var e=t==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;document.documentElement.dataset.theme=e;document.documentElement.style.colorScheme=e;}catch(_){document.documentElement.dataset.theme='dark';}})();</script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -39,14 +40,14 @@
             <div class="panel-section" id="layersSection">
               <h3>Layers</h3>
               <div class="layer-toggles" aria-label="Campus layer toggles">
-                <label><input type="checkbox" id="layerBuildings" checked /> Buildings <span class="layer-count" id="countBuildings">(0)</span></label>
-                <label><input type="checkbox" id="layerRoads" checked /> Roads <span class="layer-count" id="countRoads">(0)</span></label>
-                <label><input type="checkbox" id="layerPois" checked /> POIs <span class="layer-count" id="countPois">(0)</span></label>
+                <label><input type="checkbox" id="layerBuildings" checked /> Buildings</label>
+                <label><input type="checkbox" id="layerRoads" checked /> Roads</label>
+                <label><input type="checkbox" id="layerPois" checked /> POIs</label>
                 <label><input type="checkbox" id="layerMarkers" checked /> Markers</label>
                 <label><input type="checkbox" id="layerLive" checked /> Live users</label>
               </div>
               <details class="map-legend" id="mapLegend" aria-label="Map legend">
-                <summary>Legend <span class="legend-item campus-summary" id="campusSummary">0 campus features</span></summary>
+                <summary>Legend</summary>
                 <div class="legend-items">
                   <span class="legend-item"><span class="legend-swatch swatch-building"></span>Building</span>
                   <span class="legend-item"><span class="legend-swatch swatch-poi"></span>POI</span>
@@ -66,10 +67,14 @@
               <button id="fitCampus" type="button" class="secondary" title="Fit the map to seeded IIUC campus data">Fit campus</button>
             </div>
             <div class="panel-section">
-              <h3>Places</h3><div id="campusCount" class="status"></div><div id="campusList" class="list"></div>
+              <h3>Places</h3>
+              <p class="muted panel-favrecent-note">Places you save or open will show up here.</p>
+              <h4>Favourites</h4><div id="favList" class="list"></div>
+              <h4>Recent</h4><div id="recentList" class="list"></div>
+              <div id="campusCount" class="status">Loading places…</div><div id="campusList" class="list"></div>
             </div>
             <div class="panel-section">
-              <h3>Markers</h3><div id="markerCount" class="status"></div><div id="markerList" class="list"></div>
+              <h3>Markers</h3><div id="markerCount" class="status">Loading markers…</div><div id="markerList" class="list"></div>
               <div id="markerFormWrap" hidden>
                 <h4>Add a marker</h4>
                 <form id="markerForm" class="marker-form">
@@ -96,6 +101,15 @@
             <button id="myLoc" class="secondary" type="button">My location</button>
             <button id="clearFilters" class="secondary" type="button">Clear</button>
           </form>
+          <div id="mapChips" class="map-chips-row" role="group" aria-label="Filter places by category">
+            <button type="button" class="map-chip active" data-student-cat="" aria-pressed="true">All</button>
+            <button type="button" class="map-chip" data-student-cat="Academic buildings" aria-pressed="false">Academic buildings</button>
+            <button type="button" class="map-chip" data-student-cat="Library &amp; study" aria-pressed="false">Library &amp; study</button>
+            <button type="button" class="map-chip" data-student-cat="Worship &amp; landmarks" aria-pressed="false">Worship &amp; landmarks</button>
+            <button type="button" class="map-chip" data-student-cat="Admin &amp; services" aria-pressed="false">Admin &amp; services</button>
+            <button type="button" class="map-chip" data-student-cat="Food &amp; shops" aria-pressed="false">Food &amp; shops</button>
+            <button type="button" class="map-chip" data-student-cat="Halls &amp; residence" aria-pressed="false">Halls &amp; residence</button>
+          </div>
           <div class="map-floating-controls" aria-label="Map tools">
             <button id="placesBtn" class="secondary" type="button" aria-expanded="false" aria-controls="mapPanel">Places</button>
             <button id="layersBtn" class="secondary" type="button" aria-expanded="false" aria-controls="layersSection">Layers</button>
@@ -145,10 +159,18 @@
             <p id="detailDesc"></p>
             <p id="detailDistance" class="muted" hidden></p>
             <button id="detailFlyBtn" class="primary" type="button">Show on map</button>
+            <div class="place-detail-actions">
+              <a id="detailDirections" class="button secondary" target="_blank" rel="noopener">Directions</a>
+              <button id="detailFavBtn" class="button secondary" type="button" aria-pressed="false">Save place</button>
+            </div>
+            <div id="detailNearbyWrap" hidden>
+              <h4>Nearby</h4>
+              <div id="detailNearbyList" class="list"></div>
+            </div>
           </aside>
           <p id="msg" class="status"></p>
         </div>
-        <p class="muted map-legal-note">Base map: selectable OpenStreetMap-derived providers; &copy; OpenStreetMap contributors (<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">copyright and licence</a>). Attribution is shown on the map and changes with the selected provider. Campus building, road, and facility data: &copy; OpenStreetMap contributors, licensed under the <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database License (ODbL) 1.0</a>. Browser geolocation requires user permission and a secure context in deployment (HTTPS) or localhost. Admin role does not bypass location privacy by default.</p>
+        <p class="muted map-legal-note">Base map: selectable OpenStreetMap-derived providers; &copy; OpenStreetMap contributors (<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">copyright and licence</a>). Attribution is shown on the map and changes with the selected provider. Campus building, road, and facility data: &copy; OpenStreetMap contributors, licensed under the <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database License (ODbL) 1.0</a>. Browser geolocation requires user permission and a secure connection (HTTPS) or localhost. Admin role does not bypass location privacy by default.</p>
       </div>
     </div>
     <footer class="app-footer"><span>&copy; <span data-app-name>IIUC Live Campus Map</span></span><span>Base map data &copy; OpenStreetMap contributors.</span></footer>
@@ -200,6 +222,23 @@
         requiresReferer: true,
       }],
     };
+
+    // Client-side basemaps appended to the server-provided list when missing
+    // (v3 Phase 1). carto-dark pairs with the dark theme; satellite is an
+    // explicit user choice that theme swaps never override.
+    const TILE_CLIENT_PROVIDERS = [
+      { id: 'carto-dark', label: 'Dark map', urlTemplate: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', attribution: '&copy; OpenStreetMap contributors &copy; CARTO', minZoom: 0, maxZoom: 19, subdomains: 'abcd' },
+      { id: 'satellite', label: 'Satellite', urlTemplate: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attribution: 'Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics', minZoom: 0, maxZoom: 19 },
+    ];
+
+    function mergeClientTileProviders(config) {
+      if (!config || !Array.isArray(config.providers)) return config;
+      const ids = new Set(config.providers.map((provider) => provider.id));
+      TILE_CLIENT_PROVIDERS.forEach((provider) => {
+        if (!ids.has(provider.id)) config.providers.push(Object.assign({}, provider));
+      });
+      return config;
+    }
 
     const tileState = {
       config: TILE_DEFAULT,
@@ -263,10 +302,18 @@
     function preferredTileProviderId(config) {
       let fromUrl = null;
       try { fromUrl = new URL(location.href).searchParams.get('tiles'); } catch (_) {}
-      const candidates = [fromUrl, storageGet(TILE_PROVIDER_STORAGE_KEY), config.defaultProvider];
-      for (const candidate of candidates) {
-        if (candidate && tileProviderById(config, candidate)) return candidate;
-      }
+      if (fromUrl && tileProviderById(config, fromUrl)) return fromUrl;
+      const stored = storageGet(TILE_PROVIDER_STORAGE_KEY);
+      // Stored theme-swappable ids (osm-standard/osm-de/carto-dark) follow the
+      // effective theme instead; stored non-swappable ids (e.g. satellite)
+      // are an explicit user choice and win.
+      const themeSwappable = ['osm-standard', 'osm-de', 'carto-dark'];
+      if (stored && !themeSwappable.includes(stored) && tileProviderById(config, stored)) return stored;
+      const effective = (document.documentElement && document.documentElement.dataset && document.documentElement.dataset.theme) || null;
+      if (effective === 'dark' && tileProviderById(config, 'carto-dark')) return 'carto-dark';
+      if (effective === 'light' && tileProviderById(config, 'osm-standard')) return 'osm-standard';
+      if (config.defaultProvider && tileProviderById(config, config.defaultProvider)) return config.defaultProvider;
+      if (stored && tileProviderById(config, stored)) return stored;
       return (config.providers && config.providers[0] && config.providers[0].id) || TILE_DEFAULT.defaultProvider;
     }
 
@@ -311,6 +358,7 @@
         minZoom: provider.minZoom != null ? provider.minZoom : 0,
         maxZoom: provider.maxZoom != null ? provider.maxZoom : 19,
         attribution: provider.attribution,
+        subdomains: provider.subdomains || (provider.id === 'carto-dark' ? 'abcd' : undefined),
         // Request-reduction options: no retina duplication, no cache-busting,
         // no tile prefetching. Leaflet still honours provider cache headers.
         keepBuffer: 1,
@@ -442,6 +490,7 @@
       } catch (_) { /* fall back to the built-in provider below */ }
 
       tileState.config = config || TILE_DEFAULT;
+      mergeClientTileProviders(tileState.config);
       if (!config) setTileStatus('Base map configuration unavailable; using the built-in provider.', true);
 
       if (tileState.selectEl) {
@@ -459,6 +508,22 @@
         || tileState.config.providers[0];
       applyTileProvider(provider, { persist: false });
       storageSet(TILE_PROVIDER_STORAGE_KEY, provider.id);
+
+      if (!tileState._themeWired) {
+        tileState._themeWired = true;
+        window.addEventListener('iiuc-themechange', (event) => {
+          const effective = (event && event.detail && event.detail.effective)
+            || (document.documentElement && document.documentElement.dataset && document.documentElement.dataset.theme);
+          if (!effective || !tileState.provider) return;
+          const currentId = tileState.provider.id;
+          if (!['osm-standard', 'osm-de', 'carto-dark'].includes(currentId)) return;
+          const targetId = effective === 'dark' ? 'carto-dark' : 'osm-standard';
+          if (currentId === targetId) return;
+          const target = tileProviderById(tileState.config, targetId);
+          // Layer-only swap: applyTileProvider never moves center/zoom.
+          if (target) applyTileProvider(target);
+        });
+      }
     }
 
 
@@ -693,18 +758,6 @@
       return { points, counts, bounds };
     }
 
-    function updateLayerCounts(counts, total) {
-      const c = counts || {};
-      const buildings = c.building || 0, roads = c.road || 0, pois = c.poi || 0;
-      $('#countBuildings').textContent = `(${buildings})`;
-      $('#countRoads').textContent = `(${roads})`;
-      $('#countPois').textContent = `(${pois})`;
-      const summary = $('#campusSummary');
-      if (summary) summary.textContent = `${Number(total) || 0} campus feature${Number(total) === 1 ? '' : 's'}`;
-    }
-
-    function resetCampusCounts() { updateLayerCounts({}, 0); }
-
     function applyLayerToggles() {
       const pairs = [
         ['layerBuildings', campusBuildingsLayer],
@@ -727,6 +780,34 @@
 
     let campusDataBounds = null;
     let campusAutoFitted = false;
+    // Category chips filter ('' = All); persists across loadAll re-renders.
+    // Curated items carry the student category as `_studentCategory`
+    // (places.js curate(); `category` is mirrored to the same value).
+    let studentCatFilter = '';
+    function studentCategoryOf(item) {
+      return (item && (item._studentCategory || item.category)) || '';
+    }
+    function renderCampusDirectoryList(directoryItems) {
+      const listEl = document.getElementById('campusList');
+      const countEl = document.getElementById('campusCount');
+      if (!listEl) return;
+      renderFavRecent();
+      const visible = (directoryItems || [])
+        .map((i, idx) => ({ i, idx }))
+        .filter(({ i }) => !studentCatFilter || studentCategoryOf(i) === studentCatFilter);
+      if (!visible.length) {
+        if (countEl) countEl.textContent = 'No places match.';
+        listEl.innerHTML = `<span class="muted">${esc(directoryItems && directoryItems.length ? 'No campus locations match the current filters.' : 'No named campus places are available yet.')}</span>`;
+        return;
+      }
+      if (countEl) countEl.textContent = '';
+      listEl.innerHTML = visible.map(({ i, idx }) => {
+        const displayName = i._displayName || i.name || i.title || '';
+        const cat = esc(i._studentCategory || i.category_name || i.category || 'uncategorized');
+        const verified = i.is_verified ? ' <span class="badge ok">Verified</span>' : '';
+        return `<div class="place-row" data-campus-idx="${idx}" tabindex="0" role="button" aria-label="Show ${esc(displayName)} details"><b>${esc(displayName)}</b> <span class="muted">${cat}</span>${verified}</div>`;
+      }).join('');
+    }
 
     function fitCampus(opts) {
       const bounds = (campusDataBounds && campusDataBounds.isValid()) ? campusDataBounds : CAMPUS_FALLBACK_BOUNDS;
@@ -833,6 +914,7 @@
     }
 
     async function loadCampus() {
+      $('#campusCount').textContent = 'Loading places…';
       const q = ($('#q').value || '').trim();
       const categoryId = $('#campusCategory').value || '';
       const verifiedOnly = $('#verifiedOnly').checked;
@@ -847,31 +929,24 @@
         : items;
       campusDirectoryItems = directoryItems;
       const rendered = renderCampus(items);
-      updateLayerCounts(rendered.counts, items.length);
 
       if (!hasFilters) campusHasData = items.length > 0;
 
       if (!items.length) {
-        $('#campusCount').textContent = '0 campus features';
+        $('#campusCount').textContent = 'No places match.';
         const message = (hasFilters && campusHasData)
           ? 'No campus locations match the current filters.'
           : 'Campus data not seeded yet. Run the campus seed script to add buildings, roads, and facilities.';
         $('#campusList').innerHTML = `<span class="muted">${esc(message)}</span>`;
       } else if (!directoryItems.length) {
-        $('#campusCount').textContent = `0 shown${hasFilters ? ' (filtered)' : ''}`;
+        $('#campusCount').textContent = 'No places match.';
         const message = (hasFilters && campusHasData)
           ? 'No campus locations match the current filters.'
           : 'No named campus places are available yet.';
         $('#campusList').innerHTML = `<span class="muted">${esc(message)}</span>`;
       } else {
         campusDirectoryItems = directoryItems;
-        $('#campusCount').textContent = `${directoryItems.length} shown${hasFilters ? ' (filtered)' : ''}`;
-        $('#campusList').innerHTML = directoryItems.map((i, idx) => {
-          const displayName = i._displayName || i.name || i.title || '';
-          const cat = esc(i._studentCategory || i.category_name || i.category || 'uncategorized');
-          const verified = i.is_verified ? ' <span class="badge ok">Verified</span>' : '';
-          return `<div class="place-row" data-campus-idx="${idx}" tabindex="0" role="button" aria-label="Show ${esc(displayName)} details"><b>${esc(displayName)}</b> <span class="muted">${cat}</span>${verified}</div>`;
-        }).join('');
+        renderCampusDirectoryList(directoryItems);
       }
 
       maybeAutoFit(rendered.bounds, !hasFilters);
@@ -879,13 +954,14 @@
     }
 
     async function loadMarkers() {
+      $('#markerCount').textContent = 'Loading markers…';
       markerLayer.clearLayers();
       const q = encodeURIComponent($('#q').value || '');
       const markerCat = encodeURIComponent($('#markerCategory').value || '');
       const d = await api(`/api/v1/markers?q=${q}&categoryId=${markerCat}`);
       const items = (d && d.data && d.data.items) ? d.data.items : [];
       currentMarkerItems = items;
-      $('#markerCount').textContent = `${items.length} shown`;
+      $('#markerCount').textContent = items.length ? '' : 'No markers match.';
       $('#markerList').innerHTML = items.map((i, idx)=>`<div class="place-row" data-marker-idx="${idx}" tabindex="0" role="button" aria-label="Show ${esc(i.title || 'marker')} details"><b>${esc(i.title)}</b> <span class="muted">${esc(i.category_name||'')}</span><br><span class="muted">by ${esc(i.owner_name || 'unknown')}</span></div>`).join('') || '<span class="muted">No markers match.</span>';
       const points = [];
       items.forEach(i => {
@@ -904,7 +980,6 @@
       catch (e) {
         errors.push(`Campus: ${e.message}`);
         clearCampusLayers();
-        resetCampusCounts();
         $('#campusCount').textContent = 'Unavailable';
         $('#campusList').innerHTML = `<span class="error">${esc(e.message)}</span>`;
       }
@@ -914,7 +989,7 @@
       applyLayerToggles();
       if (errors.length) show(errors.join(' | '), 'status error');
       else if (!campus.items.length) show('Campus data not seeded yet.', 'status');
-      else show(`Loaded ${campus.directoryItems ? campus.directoryItems.length : campus.items.length} campus places and ${markers.items.length} markers.`, 'status ok');
+      else show('Campus places and markers loaded.', 'status ok');
     }
 
     function renderLive(items) {
@@ -1114,7 +1189,7 @@
         const s = document.createElement('script');
         s.src = src;
         s.onload = () => resolve(true);
-        s.onerror = () => reject(new Error('Socket client failed to load from ' + src));
+        s.onerror = () => reject(new Error('Live updates failed to load.'));
         document.head.appendChild(s);
       });
       return !!window.io;
@@ -1153,7 +1228,7 @@
         socket.on('location:removed', async (payload)=>{ if (payload?.userId === me.data.user.id) await stopSharingLocal('Sharing ended.'); api('/api/v1/location/visible').then(d=>renderLive(d.data.items)).catch(()=>{}); });
         socket.on('marker:created', loadAll); socket.on('marker:updated', loadAll); socket.on('marker:deleted', loadAll);
         socket.on('connect_error', (e)=>show('Live updates connection problem: '+e.message,'status error'));
-      } catch (e) { show('Socket unavailable: ' + e.message, 'status error'); }
+      } catch (e) { show('Live updates are unavailable right now.', 'status error'); }
     }
     const panelSheetBtn = document.getElementById('panelSheetBtn');
     const mapPanelEl = document.getElementById('mapPanel');
@@ -1266,6 +1341,26 @@
       });
     }
 
+    // Category chips (filter the curated campus list by student category)
+    function syncStudentCatChips() {
+      document.querySelectorAll('#mapChips .map-chip').forEach((btn) => {
+        const active = (btn.getAttribute('data-student-cat') || '') === studentCatFilter;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      });
+    }
+    const mapChipsEl = document.getElementById('mapChips');
+    if (mapChipsEl) {
+      mapChipsEl.addEventListener('click', (e) => {
+        const btn = e.target && typeof e.target.closest === 'function' ? e.target.closest('.map-chip') : null;
+        if (!btn) return;
+        studentCatFilter = btn.getAttribute('data-student-cat') || '';
+        syncStudentCatChips();
+        if (campusDirectoryItems && campusDirectoryItems.length) renderCampusDirectoryList(campusDirectoryItems);
+      });
+      syncStudentCatChips();
+    }
+
     // Sharing sheet
     function closeSharing(returnFocus) {
       if (!sharingSheetEl || sharingSheetEl.hidden) return;
@@ -1304,9 +1399,16 @@
     function updateDetailDistance() {
       const el = document.getElementById('detailDistance');
       if (!el) return;
-      if (!lastGps || !detailLatLng) { el.hidden = true; el.textContent = ''; return; }
+      if (!lastGps || !detailLatLng) {
+        el.hidden = true; el.textContent = '';
+        updateDetailDirections();
+        renderDetailNearby();
+        return;
+      }
       el.textContent = `${formatDistance(haversineMeters(lastGps, detailLatLng))} away`;
       el.hidden = false;
+      updateDetailDirections();
+      renderDetailNearby();
     }
     function firstCoordinateFromGeo(node) {
       if (!node || typeof node !== 'object') return null;
@@ -1338,6 +1440,114 @@
       const geo = typeof parseGeo === 'function' ? parseGeo(item) : null;
       return geo ? firstCoordinateFromGeo(geo) : null;
     }
+    // --- Favourites / recents / directions / nearby (v3 Phase 4) ---
+    const FAVOURITE_PLACES_KEY = 'iiuc.favouritePlaces';
+    const RECENT_PLACES_KEY = 'iiuc.recentPlaces';
+    let currentDetailPlace = null;
+    let currentNearbyItems = [];
+    function readStoredPlaces(key) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        return parsed
+          .filter((p) => p && typeof p === 'object' && p.name != null && num(p.latitude) != null && num(p.longitude) != null)
+          .map((p) => ({ name: String(p.name), latitude: Number(p.latitude), longitude: Number(p.longitude), category: p.category ? String(p.category) : '' }));
+      } catch (_) { return []; }
+    }
+    function writeStoredPlaces(key, list) {
+      try { localStorage.setItem(key, JSON.stringify(list || [])); } catch (_) { /* storage unavailable */ }
+    }
+    function getFavouritePlaces() { return readStoredPlaces(FAVOURITE_PLACES_KEY); }
+    function getRecentPlaces() { return readStoredPlaces(RECENT_PLACES_KEY); }
+    function sameStoredPlace(a, b) {
+      if (!a || !b) return false;
+      const aLat = num(a.latitude), aLng = num(a.longitude), bLat = num(b.latitude), bLng = num(b.longitude);
+      return String(a.name || '') === String(b.name || '') && aLat != null && bLat != null && aLng != null && bLng != null && aLat === bLat && aLng === bLng;
+    }
+    function isFavouritePlace(place) {
+      return getFavouritePlaces().some((p) => sameStoredPlace(p, place));
+    }
+    function pushRecentPlace(place) {
+      if (!place || num(place.latitude) == null || num(place.longitude) == null) return;
+      const recents = getRecentPlaces().filter((p) => !sameStoredPlace(p, place));
+      recents.unshift({ name: String(place.name || 'Place'), latitude: Number(place.latitude), longitude: Number(place.longitude), category: place.category ? String(place.category) : '' });
+      writeStoredPlaces(RECENT_PLACES_KEY, recents.slice(0, 5));
+    }
+    function updateDetailFavBtn() {
+      const btn = document.getElementById('detailFavBtn');
+      if (!btn) return;
+      const fav = !!(currentDetailPlace && detailLatLng && isFavouritePlace(currentDetailPlace));
+      btn.textContent = fav ? 'Saved' : 'Save place';
+      btn.setAttribute('aria-pressed', String(fav));
+      btn.disabled = !detailLatLng;
+    }
+    function updateDetailDirections() {
+      const el = document.getElementById('detailDirections');
+      if (!el) return;
+      if (!detailLatLng) { el.hidden = true; el.removeAttribute('href'); return; }
+      let href = `https://www.google.com/maps/dir/?api=1&destination=${detailLatLng[0]},${detailLatLng[1]}`;
+      if (lastGps) href += `&origin=${lastGps[0]},${lastGps[1]}`;
+      el.href = href;
+      el.hidden = false;
+    }
+    function renderDetailNearby() {
+      const wrap = document.getElementById('detailNearbyWrap');
+      const listEl = document.getElementById('detailNearbyList');
+      if (!wrap || !listEl) return;
+      currentNearbyItems = [];
+      if (!lastGps || !detailLatLng) { wrap.hidden = true; listEl.innerHTML = ''; return; }
+      const nearby = (campusDirectoryItems || [])
+        .map((item) => {
+          const ll = itemLatLng(item);
+          if (!ll) return null;
+          const name = item._displayName || item.name || item.title || '';
+          if (currentDetailPlace && name === currentDetailPlace.name && ll[0] === currentDetailPlace.latitude && ll[1] === currentDetailPlace.longitude) return null;
+          return { item, ll, dist: haversineMeters(lastGps, ll) };
+        })
+        .filter(Boolean)
+        .sort((a, b) => a.dist - b.dist)
+        .slice(0, 5);
+      if (!nearby.length) { wrap.hidden = true; listEl.innerHTML = ''; return; }
+      currentNearbyItems = nearby.map((n) => n.item);
+      wrap.hidden = false;
+      listEl.innerHTML = nearby.map((n, idx) => {
+        const name = n.item._displayName || n.item.name || n.item.title || 'Place';
+        return `<div class="place-row" data-nearby-idx="${idx}" tabindex="0" role="button" aria-label="Show ${esc(name)} details"><b>${esc(name)}</b> <span class="muted">${esc(formatDistance(n.dist))} away</span></div>`;
+      }).join('');
+    }
+    function renderFavRecent() {
+      const favs = getFavouritePlaces();
+      const recents = getRecentPlaces();
+      const favEl = document.getElementById('favList');
+      const recentEl = document.getElementById('recentList');
+      if (favEl) {
+        favEl.innerHTML = favs.length
+          ? favs.map((p, idx) => `<div class="place-row fav-row" data-fav-idx="${idx}" tabindex="0" role="button" aria-label="Show ${esc(p.name)} details"><b>${esc(p.name)}</b> <span class="muted">${esc(p.category || '')}</span><button type="button" class="fav-remove" data-fav-remove="${idx}" aria-label="Remove ${esc(p.name)} from favourites">&times;</button></div>`).join('')
+          : '<span class="muted">Nothing here yet.</span>';
+      }
+      if (recentEl) {
+        recentEl.innerHTML = recents.length
+          ? recents.map((p, idx) => `<div class="place-row" data-recent-idx="${idx}" tabindex="0" role="button" aria-label="Show ${esc(p.name)} details"><b>${esc(p.name)}</b> <span class="muted">${esc(p.category || '')}</span></div>`).join('')
+          : '<span class="muted">Nothing here yet.</span>';
+      }
+      updateDetailFavBtn();
+    }
+    function openStoredPlace(place) {
+      if (!place) return;
+      const lat = num(place.latitude), lng = num(place.longitude);
+      const ll = lat != null && lng != null ? [lat, lng] : null;
+      if (ll) map.flyTo(ll, Math.max(map.getZoom() || 16, 16));
+      showPlaceDetail({
+        title: place.name || place.title || 'Place',
+        name: place.name || '',
+        category: place.category || '',
+        description: place.description || '',
+        latitude: ll ? ll[0] : null,
+        longitude: ll ? ll[1] : null,
+      });
+    }
     function showPlaceDetail(detail) {
       detail = detail || {};
       if (!placeDetailEl) return;
@@ -1352,12 +1562,18 @@
         lng = num(detail.latlng.lng != null ? detail.latlng.lng : detail.latlng[1]);
       }
       detailLatLng = lat != null && lng != null ? [lat, lng] : null;
-      if (titleEl) titleEl.textContent = detail.title || 'Place';
+      if (titleEl) titleEl.textContent = detail.title || detail.name || 'Place';
       if (categoryEl) categoryEl.textContent = detail.category || '';
       if (descEl) { descEl.textContent = detail.description || ''; descEl.hidden = !detail.description; }
       if (flyBtn) flyBtn.disabled = !detailLatLng;
+      currentDetailPlace = { name: detail.title || detail.name || 'Place', latitude: lat, longitude: lng, category: detail.category || '' };
+      if (lat != null && lng != null) pushRecentPlace(currentDetailPlace);
       updateDetailDistance();
+      updateDetailDirections();
+      updateDetailFavBtn();
+      renderDetailNearby();
       placeDetailEl.hidden = false;
+      renderFavRecent();
       const closeBtn = document.getElementById('placeDetailClose');
       if (closeBtn) closeBtn.focus();
     }
@@ -1379,6 +1595,19 @@
     }
     const placeDetailClose = document.getElementById('placeDetailClose');
     if (placeDetailClose) placeDetailClose.addEventListener('click', () => hidePlaceDetail(true));
+    const detailFavBtn = document.getElementById('detailFavBtn');
+    if (detailFavBtn) {
+      detailFavBtn.addEventListener('click', () => {
+        if (!currentDetailPlace || !detailLatLng) return;
+        const favs = getFavouritePlaces();
+        const idx = favs.findIndex((p) => sameStoredPlace(p, currentDetailPlace));
+        if (idx >= 0) favs.splice(idx, 1);
+        else favs.push({ name: currentDetailPlace.name, latitude: Number(currentDetailPlace.latitude), longitude: Number(currentDetailPlace.longitude), category: currentDetailPlace.category || '' });
+        writeStoredPlaces(FAVOURITE_PLACES_KEY, favs);
+        updateDetailFavBtn();
+        renderFavRecent();
+      });
+    }
 
     // List row activation (delegated click + Enter/Space)
     function bindListDetail(listId, attr, itemsGetter, build) {
@@ -1435,6 +1664,49 @@
       if (ll) map.flyTo(ll, Math.max(map.getZoom() || 16, 16));
     });
 
+    bindListDetail('detailNearbyList', 'nearby-idx', () => currentNearbyItems, (item) => {
+      const ll = itemLatLng(item);
+      showPlaceDetail({
+        title: item._displayName || item.name || item.title || 'Place',
+        category: item._studentCategory || item.category_name || item.category || '',
+        description: item.description || '',
+        latitude: ll ? ll[0] : null,
+        longitude: ll ? ll[1] : null,
+      });
+    });
+
+    // Favourites / recent panel rows (custom so the remove button wins over the row)
+    function bindStoredList(listId, attr, getter) {
+      const listEl = document.getElementById(listId);
+      if (!listEl) return;
+      function handle(e) {
+        if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+        const removeBtn = e.target && typeof e.target.closest === 'function' ? e.target.closest('[data-fav-remove]') : null;
+        if (removeBtn) {
+          if (e.type === 'keydown') return; // let the native button click fire
+          e.preventDefault();
+          e.stopPropagation();
+          const ridx = Number(removeBtn.getAttribute('data-fav-remove'));
+          const favs = getFavouritePlaces();
+          if (Number.isInteger(ridx) && favs[ridx]) {
+            favs.splice(ridx, 1);
+            writeStoredPlaces(FAVOURITE_PLACES_KEY, favs);
+            renderFavRecent();
+          }
+          return;
+        }
+        const row = e.target && typeof e.target.closest === 'function' ? e.target.closest(`[data-${attr}]`) : null;
+        if (!row) return;
+        if (e.type === 'keydown') e.preventDefault();
+        const idx = Number(row.getAttribute(`data-${attr}`));
+        openStoredPlace(getter()[idx]);
+      }
+      listEl.addEventListener('click', handle);
+      listEl.addEventListener('keydown', handle);
+    }
+    bindStoredList('favList', 'fav-idx', getFavouritePlaces);
+    bindStoredList('recentList', 'recent-idx', getRecentPlaces);
+
     // Add-marker mode
     function setAddMarkerMode(on) {
       addMarkerMode = on;
@@ -1469,6 +1741,7 @@
       if (mapPanelEl && mapPanelEl.classList.contains('panel-open')) closePanel(true);
     });
 
+    renderFavRecent();
     init();
   </script>
 </body>
