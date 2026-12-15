@@ -5,6 +5,7 @@
   "description": "IIUC Live Campus Map - CSE-3634",
   "main": "src/server.js",
   "scripts": {
+    "client": "node scripts/client.js",
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "migrate": "node scripts/migrate.js",
