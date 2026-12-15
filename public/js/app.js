@@ -184,33 +184,58 @@
     // Same-origin deployments keep "same-origin" cookies; a split deployment
     // (static pages on Vercel, API elsewhere) must send credentials cross-site.
     const credentials = isCrossOriginApi() ? 'include' : 'same-origin';
-    const res = await fetch(apiUrl(path), { credentials, ...opts, method, headers });
-    let data = {};
-    try { data = await res.json(); } catch (_) {}
-    if (res.status === 401 || data.error?.code === 'UNAUTHORIZED') {
-      const here = routePath();
-      if (!opts.noRedirectOnAuth && !/^\/(login|register|\/?$)/.test(here)) {
-        window.location.href = appUrl(`/login?next=${encodeURIComponent(here + window.location.search)}&reason=session`);
-        throw Object.assign(new Error('Session expired'), { data, status: res.status, handled: true });
+    // Optional per-call timeout (opts.timeoutMs): abort a stalled fetch so a
+    // hung proxy/network cannot block page init forever. Unset => no change.
+    const timeoutMs = opts.timeoutMs;
+    const externalSignal = opts.signal || null;
+    let controller = null;
+    let timer = null;
+    let signal = externalSignal;
+    if (typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) && timeoutMs > 0) {
+      controller = new AbortController();
+      signal = controller.signal;
+      if (externalSignal) {
+        if (externalSignal.aborted) controller.abort();
+        else if (typeof externalSignal.addEventListener === 'function') {
+          externalSignal.addEventListener('abort', () => controller.abort(), { once: true });
+        }
       }
+      timer = setTimeout(() => controller.abort(), timeoutMs);
     }
-    if (!res.ok || data.ok === false) {
-      const err = new Error(data.error?.message || `Request failed (${res.status})`);
-      err.data = data; err.status = res.status;
-      throw err;
+    const fetchOpts = { ...opts };
+    delete fetchOpts.timeoutMs;
+    if (signal) fetchOpts.signal = signal;
+    try {
+      const res = await fetch(apiUrl(path), { credentials, ...fetchOpts, method, headers });
+      let data = {};
+      try { data = await res.json(); } catch (_) {}
+      if (res.status === 401 || data.error?.code === 'UNAUTHORIZED') {
+        const here = routePath();
+        if (!opts.noRedirectOnAuth && !/^\/(login|register|\/?$)/.test(here)) {
+          window.location.href = appUrl(`/login?next=${encodeURIComponent(here + window.location.search)}&reason=session`);
+          throw Object.assign(new Error('Session expired'), { data, status: res.status, handled: true });
+        }
+      }
+      if (!res.ok || data.ok === false) {
+        const err = new Error(data.error?.message || `Request failed (${res.status})`);
+        err.data = data; err.status = res.status;
+        throw err;
+      }
+      return data;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
-    return data;
   }
 
   async function loadConfig() {
     if (state.config) return state.config;
-    try { state.config = (await api('/api/v1/config/public')).data; }
+    try { state.config = (await api('/api/v1/config/public', { timeoutMs: 8000 })).data; }
     catch (_) { state.config = { appName: 'IIUC Live Campus Map', registrationEnabled: true, features: {} }; }
     return state.config;
   }
 
   async function loadSession() {
-    try { state.user = (await api('/api/v1/auth/me', { noRedirectOnAuth: true })).data.user; }
+    try { state.user = (await api('/api/v1/auth/me', { noRedirectOnAuth: true, timeoutMs: 8000 })).data.user; }
     catch (_) { state.user = null; }
     return state.user;
   }
