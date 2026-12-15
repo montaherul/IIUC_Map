@@ -248,6 +248,9 @@ async function deleteUser(id, actorId) {
   await run("DELETE FROM campus_aliases WHERE entity_type='marker' AND entity_id=?", [uid]).catch(() => {});
   await run('UPDATE campus_locations SET created_by=NULL WHERE created_by=?', [uid]);
   await run('UPDATE audit_logs SET actor_user_id=NULL WHERE actor_user_id=?', [uid]);
+  await run('UPDATE users SET approved_by=NULL WHERE approved_by=?', [uid]).catch(() => {});
+  await run('UPDATE campus_locations SET verified_by=NULL, updated_by=NULL WHERE verified_by=? OR updated_by=?', [uid, uid]).catch(() => {});
+  await run('UPDATE categories SET updated_by=NULL WHERE updated_by=?', [uid]).catch(() => {});
   await run('DELETE FROM location_audience_members WHERE user_id=? OR viewer_id=?', [uid, uid]).catch(() => {});
   await run('DELETE FROM live_locations WHERE user_id=?', [uid]);
   await run('DELETE FROM sharing_preferences WHERE user_id=?', [uid]);
