@@ -10,6 +10,13 @@
  * The frontend is preconfigured to call http://localhost:4003 when opened
  * from localhost (see public/js/config.js), so no manual API-URL editing
  * is needed after cloning.
+ *
+ * Sharing with others (LAN IP or a port-forward/tunnel to this port):
+ * /api/* and /socket.io/* are proxied to the backend on SERVER_PORT, so
+ * visitors on any hostname use the API same-origin through this port —
+ * forward ONLY 3003 and everything (login, maps, live location) works.
+ * Binding defaults to 0.0.0.0 so LAN addresses can reach it; set
+ * CLIENT_HOST=127.0.0.1 to restrict to this machine.
  */
 const http = require('http');
 const fs = require('fs');
@@ -17,8 +24,10 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 const PUBLIC_DIR = path.join(ROOT, 'public');
-const HOST = process.env.CLIENT_HOST || '127.0.0.1';
+const HOST = process.env.CLIENT_HOST || '0.0.0.0';
 const PORT = Number(process.env.CLIENT_PORT || 3003);
+const API_HOST = '127.0.0.1';
+const API_PORT = Number(process.env.SERVER_PORT || 4003);
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -72,7 +81,29 @@ function resolveFile(urlPath) {
   return null;
 }
 
+function isApiPath(url) {
+  const p = (url || '/').split('?')[0];
+  return p === '/api' || p.startsWith('/api/') || p === '/socket.io' || p.startsWith('/socket.io/');
+}
+
+function proxyToApi(req, res) {
+  const headers = { ...req.headers, host: `${API_HOST}:${API_PORT}` };
+  const upstream = http.request(
+    { host: API_HOST, port: API_PORT, path: req.url, method: req.method, headers },
+    (upRes) => {
+      res.writeHead(upRes.statusCode || 502, upRes.headers);
+      upRes.pipe(res);
+    }
+  );
+  upstream.on('error', () => {
+    if (!res.headersSent) res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Bad Gateway: API server not reachable on port ' + API_PORT);
+  });
+  req.pipe(upstream);
+}
+
 const server = http.createServer((req, res) => {
+  if (isApiPath(req.url)) return proxyToApi(req, res);
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { 'Content-Type': 'text/plain' });
     return res.end('Method Not Allowed');
@@ -88,6 +119,39 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(file).pipe(res);
 });
 
+// WebSocket upgrades (Socket.IO polling falls back to HTTP, but a real
+// WebSocket upgrade must also reach the backend when sharing this port).
+server.on('upgrade', (req, socket, head) => {
+  if (!isApiPath(req.url)) return socket.destroy();
+  const upstream = http.request({
+    host: API_HOST,
+    port: API_PORT,
+    path: req.url,
+    method: req.method,
+    headers: { ...req.headers, host: `${API_HOST}:${API_PORT}` },
+  });
+  upstream.on('upgrade', (upRes, upSocket, upHead) => {
+    socket.write(`HTTP/${upRes.httpVersion} ${upRes.statusCode} ${upRes.statusMessage}\r\n`);
+    const raw = upRes.rawHeaders || [];
+    for (let i = 0; i < raw.length; i += 2) socket.write(`${raw[i]}: ${raw[i + 1]}\r\n`);
+    socket.write('\r\n');
+    if (upHead && upHead.length) upSocket.unshift(upHead);
+    upSocket.pipe(socket).pipe(upSocket);
+    socket.on('error', () => upSocket.destroy());
+    upSocket.on('error', () => socket.destroy());
+  });
+  upstream.on('response', (upRes) => {
+    socket.write(`HTTP/${upRes.httpVersion} ${upRes.statusCode} ${upRes.statusMessage}\r\n`);
+    const raw = upRes.rawHeaders || [];
+    for (let i = 0; i < raw.length; i += 2) socket.write(`${raw[i]}: ${raw[i + 1]}\r\n`);
+    socket.write('\r\n');
+    upRes.pipe(socket);
+  });
+  upstream.on('error', () => socket.destroy());
+  if (head && head.length) upstream.write(head);
+  upstream.end();
+});
+
 server.listen(PORT, HOST, () => {
-  console.log(`IIUC client (static frontend) on http://${HOST}:${PORT}  (API server expected on http://localhost:4003)`);
+  console.log(`IIUC client (static frontend) on http://${HOST}:${PORT}  (API proxied from http://${API_HOST}:${API_PORT})`);
 });
