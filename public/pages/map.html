@@ -133,9 +133,11 @@
   <script src="../js/config.js"></script><script src="../js/app.js"></script>
   <script>
     // Real IIUC Kumira campus framing (main campus polygon: OSM way 276731950).
-    // The max bounds keep the female campus / nearby IIUC facilities in reach.
+    // The map opens framed on campus, but panning/zooming is NOT locked to
+    // the campus rectangle: people sharing live location from outside IIUC
+    // (home, travel, other areas) must remain visible and reachable, so
+    // there are no maxBounds — use "Fit campus" to return to the campus view.
     const CAMPUS_CENTER = [22.495154, 91.724368];
-    const CAMPUS_MAX_BOUNDS = [[22.4860, 91.7120], [22.5045, 91.7365]];
     const CAMPUS_FALLBACK_BOUNDS = L.latLngBounds([22.4894, 91.7182], [22.5001, 91.7305]);
     const CAMPUS_PAGE_SIZE = 500; // API maximum; default is only 200.
 
@@ -146,9 +148,7 @@
     let campusHasData = false;
 
     const map = L.map('map', {
-      maxBounds: CAMPUS_MAX_BOUNDS,
-      maxBoundsViscosity: 0.9,
-      minZoom: 14,
+      minZoom: 5,
     }).setView(CAMPUS_CENTER, 16);
 
     // -----------------------------------------------------------------------
