@@ -1179,6 +1179,7 @@
     }
 
     function renderLive(items) {
+      items = Array.isArray(items) ? items : [];
       liveLayer.clearLayers(); liveMarkers.clear();
       currentLiveItems = items || [];
       $('#liveList').innerHTML = (items || []).map((i, idx)=>`<div class="place-row" data-live-idx="${idx}" tabindex="0" role="button" aria-label="Show ${esc(i.displayName || 'live user')} on map"><b>${esc(i.displayName)}</b> <span class="muted">${esc(i.role || '')} &bull; ${esc(i.audience||'')}</span><br><span class="muted">${esc(i.recordedAt||'')}${i.expiresAt ? ' &bull; expires ' + esc(i.expiresAt) : ''}</span></div>`).join('') || '<span class="muted">No visible live locations.</span>';
@@ -1225,10 +1226,12 @@
       let stateSentence = '';
       if (badge) {
         if (window.IIUCSharing) {
+          const audEl = document.getElementById('locAudience');
+          const currentAudience = (audEl && audEl.value) || 'selected';
           const synthPrefs = sharingState === 'sharing'
-            ? { is_sharing: true, audience: 'selected' }
+            ? { is_sharing: true, audience: currentAudience }
             : (sharingState === 'paused'
-              ? { is_sharing: false, paused: true, audience: 'selected' }
+              ? { is_sharing: false, paused: true, audience: currentAudience }
               : { is_sharing: false, audience: 'none' });
           const info = IIUCSharing.stateInfo(synthPrefs, window.IIUC && IIUC.humanTime);
           badge.textContent = '';
@@ -1398,13 +1401,14 @@
       const categoriesPromise = loadCategories().catch(()=>{});
       // Role-aware header/nav (anonymous, user, or admin) + standard footer.
       try { await IIUC.renderShell(); } catch (_) {}
+      try { map.invalidateSize(); } catch (_) {}
       toggleSelectedAudience();
       $('#locPause').hidden = true;
       $('#locResume').hidden = true;
 
       let me = null;
       try {
-        me = await api('/api/v1/auth/me', { timeoutMs: 8000 });
+        me = await api('/api/v1/auth/me', { timeoutMs: 8000, noRedirectOnAuth: true });
         $('#session').textContent = `${me.data.user.display_name} (${me.data.user.role})`;
         // Header nav (incl. admin-only links) is handled by IIUC.renderShell() above.
         await loadAudienceCandidates();
@@ -1579,6 +1583,7 @@
     }
     function openSharing() {
       if (!sharingSheetEl) return;
+      hidePlaceDetail(false);
       sharingSheetEl.hidden = false;
       if (shareToggleBtn) shareToggleBtn.setAttribute('aria-expanded', 'true');
       const first = document.getElementById('locConsent');
@@ -1777,6 +1782,7 @@
       // Detail replaces the places panel in the same dock (right side):
       // close the panel (incl. mobile sheet classes) so both never show.
       closePanel(false);
+      closeSharing(false);
       const titleEl = document.getElementById('detailTitle');
       const categoryEl = document.getElementById('detailCategory');
       const descEl = document.getElementById('detailDesc');
