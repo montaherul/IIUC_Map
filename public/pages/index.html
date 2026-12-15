@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="iiuc-api-base" content="" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>IIUC Live Campus Map</title>
+  <title>Home · IIUC Live Campus Map</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
@@ -17,37 +17,30 @@
     <header class="app-header">
       <div class="brand"><h1 id="app-name">IIUC Live Campus Map</h1><span class="brand-sub">Campus navigation &amp; location awareness</span></div>
       <nav id="app-nav" class="app-nav" aria-label="Primary"></nav>
-      <div class="header-meta">
-        <span id="badge-online" class="badge">Online</span>
-        <span id="badge-session" class="badge">Session</span>
-      </div>
     </header>
-    <div class="statusbar" aria-label="System status">
-      <span id="badge-socket" class="badge">Socket: idle</span>
-      <span class="muted">Public landing. Private GPS is never shown without authorization.</span>
-    </div>
     <main id="main" class="app-main" tabindex="-1">
       <section class="card hero">
         <h2>Find campus places. Share location only with consent.</h2>
-        <p class="muted">A web-based campus map for IIUC with verified locations, role-aware access, and opt-in live location sharing controls.</p>
+        <p class="muted">Find places on campus, and share your location only with people you choose.</p>
         <div class="actions">
-          <a class="button primary" href="/login">Login</a>
+          <a id="loginCta" class="button primary" href="/login">Login</a>
           <a id="registerCta" class="button secondary" href="/register">Register</a>
-          <a class="button secondary" href="/map">Open map</a>
+          <a id="heroMapCta" class="button secondary" href="/map">Open map</a>
+          <a id="dashboardLink" href="/dashboard" hidden>Go to your dashboard</a>
         </div>
       </section>
 
       <section class="grid" aria-label="About">
-        <article class="card"><h3>Campus map</h3><p class="muted">Browse campus locations and markers on an OpenStreetMap base layer. Verified campus data is managed by admins.</p></article>
-        <article class="card"><h3>Live location</h3><p class="muted">Location sharing is opt-in, audience-limited, expiring, and can be stopped at any time. No background GPS without active consent.</p></article>
-        <article class="card"><h3>Privacy</h3><p class="muted">The app stores latest authorized live location state needed for the feature. Admin access is role-based and audited where implemented.</p></article>
+        <article class="card"><h3>Find a place</h3><p class="muted">Look up buildings and places on the campus map.</p></article>
+        <article class="card"><h3>Share your location — only with people you choose</h3><p class="muted">Turn sharing on only when you want, choose who can see you, and stop any time.</p></article>
+        <article class="card"><h3>Made for IIUC students</h3><p class="muted">Built for everyday campus life at IIUC.</p></article>
       </section>
 
       <section class="card" aria-labelledby="preview-title">
         <div class="spread">
           <div>
             <h3 id="preview-title">Public map preview</h3>
-            <p class="muted">Preview shows public campus information only. Live user GPS requires sign-in and authorized sharing.</p>
+            <p class="muted">A few places on campus. Open the full map to explore.</p>
           </div>
           <a href="/map">Full map</a>
         </div>
@@ -58,7 +51,7 @@
 
       <section class="card" aria-labelledby="privacy-title">
         <h3 id="privacy-title">Privacy notice</h3>
-        <p class="muted">By using live location features you control when sharing starts, who can view it, and when it expires. You can stop sharing to remove your live point. Use official campus policies and deployment hardening before production rollout.</p>
+        <p class="muted">Your location is shared only when you turn it on, and only with the people you choose. You can stop sharing at any time.</p>
       </section>
     </main>
     <footer class="app-footer">
@@ -66,21 +59,40 @@
       <span>Base map data &copy; OpenStreetMap contributors.</span>
     </footer>
   </div>
-  <script src="../js/config.js"></script><script src="../js/app.js"></script>
+  <script src="../js/config.js"></script><script src="../js/places.js"></script><script src="../js/app.js"></script>
   <script>
     (async () => {
       const shell = await IIUC.renderShell({ shell: 'public' });
       if (shell?.redirected) return;
       if (shell?.config?.registrationEnabled === false) $('#registerCta')?.remove();
+      if (shell?.user) {
+        const loginCta = $('#loginCta');
+        if (loginCta) loginCta.hidden = true;
+        const registerCta = $('#registerCta');
+        if (registerCta) registerCta.hidden = true;
+        const mapCta = $('#heroMapCta');
+        if (mapCta) {
+          mapCta.classList.remove('secondary');
+          mapCta.classList.add('primary');
+        }
+        const dashboardLink = $('#dashboardLink');
+        if (dashboardLink) {
+          dashboardLink.href = IIUC.appUrl(IIUC.roleHome(shell.user));
+          dashboardLink.hidden = false;
+        }
+      }
       const status = $('#previewStatus'), list = $('#previewList'), empty = $('#previewEmpty');
       try {
-        const res = await fetch(IIUC.apiUrl('/api/v1/campus?limit=5'), { headers: { 'X-Requested-With': 'fetch' }, credentials: IIUC.isCrossOriginApi() ? 'include' : 'same-origin' });
+        const res = await fetch(IIUC.apiUrl('/api/v1/campus?limit=500'), { headers: { 'X-Requested-With': 'fetch' }, credentials: IIUC.isCrossOriginApi() ? 'include' : 'same-origin' });
         const data = await res.json().catch(() => ({}));
         status.hidden = true;
-        const items = Array.isArray(data?.data?.items) ? data.data.items : [];
-        if (!items.length) { empty.hidden = false; return; }
+        const items = Array.isArray(data?.data?.items) ? data.data.items : (Array.isArray(data?.data) ? data.data : []);
+        const places = (window.IIUCPlaces && typeof window.IIUCPlaces.importantPlaces === 'function')
+          ? window.IIUCPlaces.importantPlaces(items, 4)
+          : items.slice(0, 4);
+        if (!places.length) { empty.hidden = false; return; }
         list.hidden = false;
-        list.innerHTML = items.map(i => `<div><strong>${IIUC.esc(i.name)}</strong> <span class="muted">${IIUC.esc(i.category_name || 'campus')}</span></div>`).join('');
+        list.innerHTML = places.map(i => `<div><strong>${IIUC.esc(i._displayName || i.name)}</strong> <span class="muted">${IIUC.esc(i._studentCategory || i.category_name || i.category || 'campus')}</span></div>`).join('');
       } catch (e) {
         status.outerHTML = IIUC.noticeHtml('warn', 'Public preview is unavailable right now. The full map may require sign-in or data setup.');
       }

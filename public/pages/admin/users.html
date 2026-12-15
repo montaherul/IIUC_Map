@@ -15,14 +15,13 @@
   <div class="app-shell">
     <header class="admin-header">
       <h1>Admin &middot; Users</h1>
-      <div class="admin-session" id="session">checking&hellip;</div>
+      <div class="admin-session" id="session" hidden>checking&hellip;</div>
       <div class="admin-actions">
         <nav id="app-nav" class="app-nav" aria-label="Primary"><a href="/">View site</a><a href="/admin/dashboard">Dashboard</a><a href="/map">Map</a><a href="/map3d">3D Map</a></nav><button id="logout">Logout</button>
       </div>
     </header>
     <div class="app-body">
       <aside class="admin-sidebar" data-shell-sidebar>
-        <h2>Admin</h2>
         <nav class="side-nav" id="side-nav">
           <a href="/admin/dashboard">Dashboard</a>
           <a href="/admin/users" aria-current="page">Users</a>
@@ -39,23 +38,13 @@
       <main class="admin-main">
         <p id="msg" class="status"></p>
         <div class="card">
-          <h3 style="margin-top:0">Create user</h3>
-          <form id="createForm" class="form-grid" style="display:contents">
-            <label>Email<input name="email" type="email" required /></label>
-            <label>Display name<input name="displayName" required /></label>
-            <label>Password (min 8)<input name="password" type="password" required /></label>
-            <label>Role<select name="role"><option>student</option><option>teacher</option></select></label>
-            <div style="align-self:end"><button class="primary" type="submit">Create</button></div>
-          </form>
-        </div>
-        <div class="card">
           <h3 style="margin-top:0">Find users</h3>
           <form id="filterForm" class="row">
             <label>Search<input id="fQ" placeholder="email or name" /></label>
             <label>Role<select id="fRole"><option value="">All</option><option>admin</option><option>teacher</option><option>student</option></select></label>
             <label>Status<select id="fActive"><option value="">All</option><option value="1">Active</option><option value="0">Inactive</option></select></label>
             <label>Approval<select id="fApproval"><option value="">All</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select></label>
-            <label>Limit<select id="fLimit"><option value="25">25</option><option value="50" selected>50</option><option value="100">100</option></select></label>
+            <label class="row"><input type="checkbox" id="hideTestAccounts" /> Hide test accounts</label>
             <button class="primary" type="submit">Filter</button>
             <button type="button" id="fClear">Clear</button>
           </form>
@@ -69,6 +58,18 @@
             <tbody></tbody>
           </table></div>
         </div>
+        <div class="card">
+          <details id="createUserDetails">
+            <summary>Add a user</summary>
+            <form id="createForm" class="form-grid" style="display:contents;margin-top:12px">
+              <label>Email<input name="email" type="email" required /></label>
+              <label>Display name<input name="displayName" required /></label>
+              <label>Password (min 8)<input name="password" type="password" required /></label>
+              <label>Role<select name="role"><option>student</option><option>teacher</option></select></label>
+              <div style="align-self:end"><button class="primary" type="submit">Create</button></div>
+            </form>
+          </details>
+        </div>
       </main>
     </div>
     <footer class="admin-footer">IIUC Live Campus Map &middot; Admin</footer>
@@ -80,55 +81,72 @@
     let offset = 0;
     let limit = 50;
     let filters = {};
+    let meId = null;
+    let lastBody = null;
+    function isTestUser(u){ return /example\.test|iiuc\.local/i.test(u.email || '') || u.display_name === 'Dashboard Test'; }
     async function init(){
       try { const shell = await IIUC.renderShell({ requireAuth: true, roles: ['admin'] }); if (shell?.redirected || shell?.denied) return; } catch (_) {}
       try{
         const me = await api('/api/v1/auth/me');
+        meId = me.data.user.id;
         $('#session').textContent = `${me.data.user.display_name || me.data.user.email} (${me.data.user.role})`;
         if (me.data.user.role !== 'admin'){ show('Admin role required.','status error'); return; }
         $('#fQ').value = filters.q || '';
         $('#fRole').value = filters.role || '';
         $('#fActive').value = filters.active || '';
         $('#fApproval').value = filters.status || '';
-        $('#fLimit').value = String(limit);
         await loadUsers();
       } catch(e){ location.href='/login?next=/admin/users'; }
     }
     async function loadUsers(){
-      const q = { q: $('#fQ').value, role: $('#fRole').value, active: $('#fActive').value, status: $('#fApproval').value, limit: Number($('#fLimit').value), offset };
+      const q = { q: $('#fQ').value, role: $('#fRole').value, active: $('#fActive').value, status: $('#fApproval').value, limit: 50, offset };
       const d = await api('/api/v1/admin/users?' + new URLSearchParams(q).toString());
       const body = d.data.users || d.data;
-      limit = Number($('#fLimit').value);
+      limit = 50;
       offset = body.offset || 0;
+      lastBody = body;
+      renderRows(body);
+    }
+    function renderRows(body){
+      const items = body.items || [];
+      const hideTest = $('#hideTestAccounts') && $('#hideTestAccounts').checked;
+      const visible = hideTest ? items.filter(u=>!isTestUser(u)) : items;
       const tbody = $('#usersTable tbody');
-      tbody.innerHTML = (body.items||[]).map(u=>{
+      tbody.innerHTML = visible.map(u=>{
         const active = !!u.is_active;
         const approval = u.approval_status || 'approved';
         const approvalBadge = approval === 'approved' ? 'ok' : (approval === 'pending' ? 'warn' : 'err');
         const approvalActions = approval === 'pending'
           ? '<button class="secondary approveBtn">Approve</button><button class="danger rejectBtn">Reject</button>'
           : '';
+        const isMe = meId != null && String(u.id) === String(meId);
+        const ownAttrs = isMe ? ' disabled title="You can\'t deactivate your own account"' : '';
+        const testBadge = isTestUser(u) ? ' <span class="badge warn">Test</span>' : '';
         return `<tr>
-          <td><code>${esc(u.email)}</code></td>
+          <td><code>${esc(u.email)}</code>${testBadge}</td>
           <td>${esc(u.display_name)}</td>
           <td>${esc(u.role)}</td>
           <td><span class="badge ${active?'ok':'err'}">${active?'Active':'Inactive'}</span></td>
           <td><span class="badge ${approvalBadge}">${esc(approval)}</span></td>
           <td class="muted" style="font-size:12px">${esc(u.created_at)}</td>
           <td class="actions" data-id="${u.id}">
+            <details class="row-menu"><summary aria-label="Actions for ${esc(u.display_name || u.email || '')}">⋯</summary><div class="row-menu-items">
             ${approvalActions}
             <select class="roleSel"><option value="student" ${u.role==='student'?'selected':''}>student</option><option value="teacher" ${u.role==='teacher'?'selected':''}>teacher</option><option value="admin" ${u.role==='admin'?'selected':''}>admin</option></select>
             <button class="secondary roleSave">Save role</button>
-            <button class="secondary toggleBtn">${active?'Deactivate':'Activate'}</button>
+            <button class="secondary toggleBtn"${ownAttrs}>${active?'Deactivate':'Activate'}</button>
             <button class="secondary resetBtn">Reset password</button>
-            <button class="danger delBtn">Delete</button>
+            <button class="danger delBtn"${ownAttrs}>Delete</button>
+            </div></details>
           </td>
         </tr>`;
       }).join('') || '<tr><td colspan="7" class="empty">No users found.</td></tr>';
-      $('#fMeta').textContent = `Showing ${body.offset + 1}&ndash;${body.offset + (body.items||[]).length} of ${body.total}`;
+      const start = items.length ? (body.offset || 0) + 1 : (body.offset || 0);
+      const end = (body.offset || 0) + visible.length;
+      $('#fMeta').textContent = items.length ? `Showing ${start}–${end} of ${body.total}` : `Showing 0–0 of ${body.total}`;
       $('#fPrev').disabled = offset <= 0;
-      $('#fNext').disabled = offset + (body.items||[]).length >= body.total;
-      bindRowActions(body.items);
+      $('#fNext').disabled = offset + items.length >= body.total;
+      bindRowActions(visible);
     }
     function bindRowActions(items){
       items.forEach((u,i)=>{
@@ -199,9 +217,10 @@
       e.preventDefault();
       offset = 0;
       filters = { q:$('#fQ').value, role:$('#fRole').value, active:$('#fActive').value, status:$('#fApproval').value };
-      limit = Number($('#fLimit').value);
+      limit = 50;
       await loadUsers();
     };
+    $('#hideTestAccounts').onchange = ()=>{ if (lastBody) renderRows(lastBody); };
     $('#fClear').onclick = async ()=>{
       $('#fQ').value=''; $('#fRole').value=''; $('#fActive').value=''; $('#fApproval').value=''; filters={}; offset=0;
       await loadUsers();

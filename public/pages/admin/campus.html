@@ -15,14 +15,13 @@
   <div class="app-shell">
     <header class="admin-header">
       <h1>Admin &middot; Campus</h1>
-      <div class="admin-session" id="session">checking&hellip;</div>
+      <div class="admin-session" id="session" hidden>checking&hellip;</div>
       <div class="admin-actions">
         <nav id="app-nav" class="app-nav" aria-label="Primary"><a href="/">View site</a><a href="/admin/dashboard">Dashboard</a><a href="/map">Map</a><a href="/map3d">3D Map</a></nav><button id="logout">Logout</button>
       </div>
     </header>
     <div class="app-body">
       <aside class="admin-sidebar" data-shell-sidebar>
-        <h2>Admin</h2>
         <nav class="side-nav" id="side-nav">
           <a href="/admin/dashboard">Dashboard</a>
           <a href="/admin/users">Users</a>
@@ -39,6 +38,32 @@
       <main class="admin-main">
         <p id="msg" class="status"></p>
         <div class="card">
+          <h3 style="margin-top:0">Campus locations</h3>
+          <form id="filterForm" class="row">
+            <label>Search<input id="fQ" placeholder="name / source / description" /></label>
+            <label>Category<select id="fCat"><option value="">All categories</option></select></label>
+            <label class="row"><input type="checkbox" id="fVerified" /> Verified only</label>
+            <label class="row"><input type="checkbox" id="fInactive" /> Include inactive</label>
+            <button class="primary" type="submit">Filter</button>
+            <button type="button" id="fRefresh">Refresh</button>
+          </form>
+          <div class="quick-filters" role="group" aria-label="Quick filters">
+            <button type="button" class="secondary active" data-qf="all">All</button>
+            <button type="button" class="secondary" data-qf="notdir">Not in directory</button>
+            <button type="button" class="secondary" data-qf="dup">Duplicates</button>
+            <button type="button" class="secondary" data-qf="unnamed">Unnamed</button>
+          </div>
+          <div class="table-wrap"><table id="campusTable">
+            <thead><tr><th>Place</th><th>Category</th><th>Directory</th><th>Verified</th><th>Active</th><th>Coordinates</th><th>Actions</th></tr></thead>
+            <tbody id="campusList"></tbody>
+          </table></div>
+          <div class="row" style="margin-top:8px;gap:8px">
+            <button id="campusPrev" disabled>Prev</button>
+            <span id="campusPageInfo" class="muted"></span>
+            <button id="campusNext" disabled>Next</button>
+          </div>
+        </div>
+        <div class="card">
           <h3 style="margin-top:0">Add / edit campus location</h3>
           <form id="campusForm" class="form-grid">
             <input type="hidden" name="id" />
@@ -53,27 +78,19 @@
             <div style="align-self:end;display:flex;gap:8px"><button class="primary" type="submit" id="campusSave">Create</button><button type="button" id="campusReset">Reset</button></div>
           </form>
         </div>
-        <div class="card">
-          <h3 style="margin-top:0">Campus locations</h3>
-          <form id="filterForm" class="row">
-            <label>Search<input id="fQ" placeholder="name / source / description" /></label>
-            <label>Category<select id="fCat"><option value="">All categories</option></select></label>
-            <label class="row"><input type="checkbox" id="fVerified" /> Verified only</label>
-            <label class="row"><input type="checkbox" id="fInactive" /> Include inactive</label>
-            <button class="primary" type="submit">Filter</button>
-            <button type="button" id="fRefresh">Refresh</button>
-          </form>
-          <div id="campusList" class="list"></div>
-        </div>
       </main>
     </div>
     <footer class="admin-footer">IIUC Live Campus Map &middot; Admin</footer>
   </div>
-  <script src="../../js/config.js"></script><script src="../../js/app.js"></script>
+  <script src="../../js/config.js"></script><script src="../../js/app.js"></script><script src="../../js/places.js"></script>
   <script>
     const msg = $('#msg');
     function show(t, cls='status'){ msg.textContent=t; msg.className=cls; }
     let categories = [];
+    let campusRows = [];
+    let campusPage = 1;
+    let quickFilter = 'all';
+    const PAGE_SIZE = 25;
     async function init(){
       try { const shell = await IIUC.renderShell({ requireAuth: true, roles: ['admin'] }); if (shell?.redirected || shell?.denied) return; } catch (_) {}
       try{
@@ -105,34 +122,74 @@
       f.isActive.checked = !!item?.is_active;
       $('#campusSave').textContent = item ? 'Update' : 'Create';
     }
-    async function loadCampus(){
-      const params = new URLSearchParams();
-      if ($('#fQ').value) params.set('q', $('#fQ').value);
-      if ($('#fCat').value) params.set('categoryId', $('#fCat').value);
-      if ($('#fVerified').checked) params.set('verifiedOnly', '1');
-      if ($('#fInactive').checked) params.set('active', 'all');
-      const d = await api('/api/v1/campus?' + params.toString());
-      const list = $('#campusList');
-      list.innerHTML = (d.data.items||[]).map(i=>{
+    function cleanedName(i){
+      const raw = i.name || '';
+      return window.IIUCPlaces ? IIUCPlaces.cleanName(raw) : raw;
+    }
+    function getFilteredCampus(){
+      let rows = campusRows;
+      if (quickFilter === 'notdir'){
+        rows = rows.filter(i=>!(window.IIUCPlaces && IIUCPlaces.isDirectoryPlace(i)));
+      } else if (quickFilter === 'unnamed'){
+        rows = rows.filter(i=>{ const n = cleanedName(i); return !n || /^unnamed\b/i.test(n); });
+      } else if (quickFilter === 'dup'){
+        const counts = {};
+        campusRows.forEach(i=>{ const k = cleanedName(i).toLowerCase(); if (k) counts[k] = (counts[k] || 0) + 1; });
+        rows = rows.filter(i=>counts[cleanedName(i).toLowerCase()] > 1);
+      }
+      return rows;
+    }
+    function fmtCoord(v){ const n = Number(v); return v == null || v === '' || Number.isNaN(n) ? '-' : n.toFixed(5); }
+    function renderCampus(){
+      const filtered = getFilteredCampus();
+      const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+      if (campusPage > totalPages) campusPage = totalPages;
+      if (campusPage < 1) campusPage = 1;
+      const start = (campusPage - 1) * PAGE_SIZE;
+      const pageRows = filtered.slice(start, start + PAGE_SIZE);
+      const tbody = $('#campusList');
+      tbody.innerHTML = pageRows.map(i=>{
         const active = !!i.is_active;
-        return `<div style="padding:8px 0;border-bottom:1px solid var(--line)">
-          <div class="row" style="justify-content:space-between;align-items:center"><div><b>${esc(i.name)}</b><span class="badge ${i.is_verified?'ok':''}">${i.is_verified?'verified':''}</span></div><div class="row"><button data-edit="${i.id}">Edit</button><button class="danger" data-del="${i.id}">${active?'Deactivate':'Activate'}</button></div></div>
-          <div class="muted">${esc(i.category_name||'uncategorized')} &middot; ${i.latitude}, ${i.longitude}${i.source?` &middot; ${esc(i.source)}`:''}${active?'':` &middot; inactive`}</div>
-          ${i.description?`<div>${esc(i.description)}</div>`:''}
-          <div class="muted" style="font-size:12px">by ${esc(i.created_by_name||'-')} &middot; ${esc(i.updated_at||i.created_at)}</div>
-        </div>`;
-      }).join('') || '<span class="muted">No campus locations.</span>';
+        const displayName = cleanedName(i) || i.name || 'Unnamed';
+        const category = window.IIUCPlaces ? IIUCPlaces.studentCategory(i) : (i.category_name || 'uncategorized');
+        const inDirectory = !!(window.IIUCPlaces && IIUCPlaces.isDirectoryPlace(i));
+        return `<tr>
+          <td><b>${esc(displayName)}</b></td>
+          <td>${esc(category || 'uncategorized')}</td>
+          <td><span class="badge ${inDirectory?'ok':''}">${inDirectory?'Yes':'No'}</span></td>
+          <td><span class="badge ${i.is_verified?'ok':''}">${i.is_verified?'Verified':'Not verified'}</span></td>
+          <td><span class="badge ${active?'ok':'err'}">${active?'Yes':'No'}</span></td>
+          <td class="coords">${fmtCoord(i.latitude)}, ${fmtCoord(i.longitude)}</td>
+          <td class="actions"><button data-edit="${i.id}">Edit</button><button class="danger" data-del="${i.id}">${active?'Deactivate':'Activate'}</button></td>
+        </tr>`;
+      }).join('') || '<tr><td colspan="7" class="empty">No campus locations.</td></tr>';
+      $('#campusPageInfo').textContent = filtered.length ? `Page ${campusPage} of ${totalPages}` : 'No places';
+      $('#campusPrev').disabled = campusPage <= 1;
+      $('#campusNext').disabled = campusPage >= totalPages;
       document.querySelectorAll('[data-edit]').forEach(btn=>btn.onclick=()=>{
-        const item = (d.data.items||[]).find(x=>x.id==btn.dataset.edit); fillForm(item);
+        const item = campusRows.find(x=>x.id==btn.dataset.edit); fillForm(item);
       });
       document.querySelectorAll('[data-del]').forEach(btn=>btn.onclick=async()=>{
-        const item = (d.data.items||[]).find(x=>x.id==btn.dataset.del);
+        const item = campusRows.find(x=>x.id==btn.dataset.del);
+        if (!item) return;
         if (!(await IIUC.confirmAction(`${btn.textContent.startsWith('Deactivate')?'Deactivate':'Activate'} ${item.name}?`, btn.textContent.startsWith('Deactivate') ? 'Deactivate' : 'Activate'))) return;
         try{
           await api(`/api/v1/campus/${btn.dataset.del}`,{method:'PATCH',body:JSON.stringify({isActive:!item.is_active})});
           await loadCampus(); show(item.is_active?'Location deactivated.':'Location activated.','status ok'); IIUC.toast(item.is_active?'Location deactivated.':'Location activated.', 'success');
         } catch(e){ show(e.message,'status error'); }
       });
+    }
+    async function loadCampus(){
+      const params = new URLSearchParams();
+      if ($('#fQ').value) params.set('q', $('#fQ').value);
+      if ($('#fCat').value) params.set('categoryId', $('#fCat').value);
+      if ($('#fVerified').checked) params.set('verifiedOnly', '1');
+      if ($('#fInactive').checked) params.set('active', 'all');
+      params.set('limit', '500');
+      const d = await api('/api/v1/campus?' + params.toString());
+      campusRows = d.data.items || [];
+      campusPage = 1;
+      renderCampus();
     }
     $('#campusForm').onsubmit = async (e)=>{
       e.preventDefault();
@@ -155,6 +212,16 @@
       } catch(err){ show(err.message,'status error'); }
     };
     $('#campusReset').onclick = ()=>fillForm(null);
+    document.querySelectorAll('[data-qf]').forEach(btn=>{
+      btn.onclick = ()=>{
+        quickFilter = btn.dataset.qf || 'all';
+        campusPage = 1;
+        document.querySelectorAll('[data-qf]').forEach(b=>b.classList.toggle('active', b === btn));
+        renderCampus();
+      };
+    });
+    $('#campusPrev').onclick = ()=>{ if (campusPage > 1){ campusPage -= 1; renderCampus(); } };
+    $('#campusNext').onclick = ()=>{ campusPage += 1; renderCampus(); };
     $('#filterForm').onsubmit = async (e)=>{ e.preventDefault(); await loadCampus(); };
     $('#fRefresh').onclick = async ()=>{ await loadCampus(); };
     $('#logout').onclick = async ()=>{ try{ await api('/api/v1/auth/logout',{method:'POST'}); location.href=(window.IIUC&&IIUC.appUrl?IIUC.appUrl('/login'):'/login'); } catch(e){ show(e.message,'status error'); } };

@@ -5,7 +5,7 @@
   <meta name="iiuc-api-base" content="" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
-  <title>Explore</title>
+  <title>3D Map · IIUC Live Campus Map</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
@@ -18,7 +18,6 @@
     <header class="app-header">
       <div class="brand"><h1 id="app-name">IIUC Live Campus Map</h1><span class="brand-sub">Campus explorer</span></div>
       <nav id="app-nav" class="app-nav" aria-label="Primary"></nav>
-      <div class="header-meta"><span id="badge-online" class="badge">Online</span><span id="badge-session" class="badge">Session</span><span id="badge-socket" class="badge">Socket: idle</span></div>
     </header>
     <div class="app-body">
     <aside class="app-sidebar" data-shell-sidebar aria-label="Navigation">
@@ -106,18 +105,18 @@
         </div>
         <div id="mapNotice" class="notice-bar" hidden></div>
         <div id="mapLoading" class="loading" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span><span>Loading campus map...</span></div>
-        <aside class="details-card" id="detailsCard">
+        <aside class="details-card" id="detailsCard" hidden>
           <div class="details-top">
             <div class="detail-icon" id="detailIcon">B</div>
             <button class="close-btn" id="closeDetail" aria-label="Close details">x</button>
           </div>
           <div class="detail-type" id="detailType">Campus feature</div>
           <h2 id="detailName">Explore the campus</h2>
-          <p id="detailDesc">Select a building, road, or facility from the map or the directory. This view uses real OpenStreetMap campus footprints from the local GeoJSON snapshot.</p>
+          <p id="detailDesc">Select a building, road, or facility from the map or the directory. Footprints come from OpenStreetMap (ODbL).</p>
           <div class="verify-line" id="detailVerify">3D heights are estimated at 9 m for visualization. Building footprints and names come from OpenStreetMap (ODbL).</div>
           <div class="coord-line"><span>Longitude</span><code id="detailLng">-</code></div>
           <div class="coord-line"><span>Latitude</span><code id="detailLat">-</code></div>
-          <div class="coord-line"><span>Source</span><code id="detailSource">OSM snapshot</code></div>
+          <div class="coord-line"><span>Source</span><code id="detailSource">OpenStreetMap</code></div>
           <a class="action-secondary" id="detailOsm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Open source / license</a>
           <button class="action-primary" id="detailFly" type="button">Center on map</button>
         </aside>
@@ -131,6 +130,7 @@
   <script src="../vendor/maplibre/maplibre-gl.js"></script>
   <script src="../js/config.js"></script>
   <script src="../js/app.js"></script>
+  <script src="../js/places.js"></script>
   <script>
     (function () {
       'use strict';
@@ -206,7 +206,9 @@
         state.features = raw.map(function (feature, index) {
           var props = feature.properties || {};
           var kind = String(props.kind || 'feature').toLowerCase();
-          var name = String(props.name || ('Unnamed ' + kind));
+          var rawName = String(props.name || '');
+          var cleanedName = (window.IIUCPlaces && IIUCPlaces.cleanName) ? IIUCPlaces.cleanName(rawName) : rawName;
+          var name = cleanedName || ('Unnamed ' + kind);
           var center = featureCenter(feature);
           return {
             id: String(props.osmType && props.osmId ? (props.osmType + '/' + props.osmId) : ('feature/' + index)),
@@ -221,6 +223,7 @@
       function getFiltered() {
         var q = state.search.trim().toLowerCase();
         return state.features.filter(function (item) {
+          if (window.IIUCPlaces && IIUCPlaces.isDirectoryPlace && !IIUCPlaces.isDirectoryPlace(item.feature)) return false;
           if (state.activeFilter !== 'all' && item.kind !== state.activeFilter) return false;
           if (q && item.haystack.indexOf(q) === -1) return false;
           return true;
@@ -289,14 +292,15 @@
       }
 
       function showDetail(item) {
+        var card = $('detailsCard'); if (card) card.hidden = false;
         var center = item.center;
         $('detailIcon').textContent = KIND_ICONS[item.kind] || 'F';
         $('detailType').textContent = formatKind(item.kind);
         $('detailName').textContent = item.name;
-        $('detailDesc').textContent = item.description || 'No additional description is recorded in the OpenStreetMap snapshot.';
+        $('detailDesc').textContent = item.description || 'No additional description recorded.';
         $('detailVerify').textContent = item.kind === 'building'
           ? '3D height is estimated at 9 m for visualization (not measured). Footprint/name source: OpenStreetMap (ODbL).'
-          : 'Location/shape source: OpenStreetMap snapshot (ODbL). Verify before official use.';
+          : 'Source: OpenStreetMap (ODbL).';
         $('detailLng').textContent = center ? center[0].toFixed(6) : '-';
         $('detailLat').textContent = center ? center[1].toFixed(6) : '-';
         $('detailSource').textContent = item.source || 'OpenStreetMap';
@@ -318,16 +322,17 @@
       }
 
       function clearSelection() {
+        var card = $('detailsCard'); if (card) card.hidden = true;
         state.selectedId = null;
         if (state.selectionMarker) { state.selectionMarker.remove(); state.selectionMarker = null; }
         $('detailIcon').textContent = 'B';
         $('detailType').textContent = 'Campus feature';
         $('detailName').textContent = 'Explore the campus';
-        $('detailDesc').textContent = 'Select a building, road, or facility from the map or the directory. This view uses real OpenStreetMap campus footprints from the local GeoJSON snapshot.';
+        $('detailDesc').textContent = 'Select a building, road, or facility from the map or the directory. Footprints come from OpenStreetMap (ODbL).';
         $('detailVerify').textContent = '3D heights are estimated at 9 m for visualization. Building footprints and names come from OpenStreetMap (ODbL).';
         $('detailLng').textContent = '-';
         $('detailLat').textContent = '-';
-        $('detailSource').textContent = 'OSM snapshot';
+        $('detailSource').textContent = 'OpenStreetMap';
         $('detailOsm').href = 'https://www.openstreetmap.org/copyright';
         $('detailOsm').textContent = 'Open source / license';
         $('detailFly').onclick = fitCampus;
@@ -544,6 +549,7 @@
           bindUi();
           if (typeof maplibregl === 'undefined') throw new Error('Map renderer did not load. Refresh the page.');
           initMap();
+          if (!state.is3d) set3D(true);
           renderList();
           clearSelection();
         } catch (error) {

@@ -15,14 +15,13 @@
   <div class="app-shell">
     <header class="admin-header">
       <h1>Admin &middot; Markers</h1>
-      <div class="admin-session" id="session">checking&hellip;</div>
+      <div class="admin-session" id="session" hidden>checking&hellip;</div>
       <div class="admin-actions">
         <nav id="app-nav" class="app-nav" aria-label="Primary"><a href="/">View site</a><a href="/admin/dashboard">Dashboard</a><a href="/map">Map</a><a href="/map3d">3D Map</a></nav><button id="logout">Logout</button>
       </div>
     </header>
     <div class="app-body">
       <aside class="admin-sidebar" data-shell-sidebar>
-        <h2>Admin</h2>
         <nav class="side-nav" id="side-nav">
           <a href="/admin/dashboard">Dashboard</a>
           <a href="/admin/users">Users</a>
@@ -58,7 +57,7 @@
             <tbody></tbody>
           </table></div>
         </div>
-        <div class="card">
+        <div class="card" id="editMarkerCard" hidden>
           <h3 style="margin-top:0">Edit marker</h3>
           <form id="editForm" class="form-grid">
             <input type="hidden" name="id" />
@@ -122,8 +121,8 @@
             <button class="danger ${active?'':'secondary'} toggleBtn">${active?'Deactivate':'Activate'}</button>
           </td>
         </tr>`;
-      }).join('') || '<tr><td colspan="7" class="empty">No markers found.</td></tr>';
-      $('#fMeta').textContent = `Showing ${body.offset + 1}&ndash;${body.offset + (body.items||[]).length} of ${body.total}`;
+      }).join('') || `<tr><td colspan="7" class="empty">${body.total === 0 ? "No markers yet — markers are pins dropped on the map. Add one from the map's Add marker mode." : 'No markers found.'}</td></tr>`;
+      $('#fMeta').textContent = body.total === 0 ? 'No markers' : `Showing ${body.offset + 1}–${body.offset + (body.items||[]).length} of ${body.total}`;
       $('#fPrev').disabled = offset <= 0;
       $('#fNext').disabled = offset + (body.items||[]).length >= body.total;
       document.querySelectorAll('.editBtn').forEach(btn=>{
@@ -136,6 +135,7 @@
             f.id.value = m.id; f.title.value = m.title; f.description.value = m.description || '';
             f.categoryId.value = m.category_id || '';
             f.latitude.value = m.latitude; f.longitude.value = m.longitude;
+            const card = document.getElementById('editMarkerCard'); if (card) card.hidden = false;
             window.scrollTo({top:0,behavior:'smooth'});
           } catch(e){ show(e.message,'status error'); }
         };
@@ -172,7 +172,7 @@
         $('#editReset').click(); await loadMarkers(); show('Marker updated.','status ok'); IIUC.toast('Marker updated.', 'success');
       } catch(err){ show(err.message,'status error'); }
     };
-    $('#editReset').onclick = ()=>$('#editForm').reset();
+    $('#editReset').onclick = ()=>{ $('#editForm').reset(); const card = document.getElementById('editMarkerCard'); if (card) card.hidden = true; };
     $('#filterForm').onsubmit = async (e)=>{ e.preventDefault(); offset = 0; filters = {q:$('#fQ').value, category:$('#fCat').value}; limit = Number($('#fLimit').value); await loadMarkers(); };
     $('#fClear').onclick = async ()=>{ $('#fQ').value=''; $('#fCat').value=''; $('#fInactive').checked=false; filters={}; offset=0; await loadMarkers(); };
     $('#fPrev').onclick = async ()=>{ offset = Math.max(0, offset - limit); await loadMarkers(); };

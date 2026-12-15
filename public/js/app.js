@@ -110,6 +110,38 @@
     return '/dashboard';
   }
 
+  function humanTime(isoOrMs) {
+    if (isoOrMs == null || isoOrMs === '') return '';
+    const value = typeof isoOrMs === 'string' && /^-?\d+(\.\d+)?$/.test(isoOrMs.trim())
+      ? Number(isoOrMs)
+      : isoOrMs;
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    try {
+      return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function relativeTime(isoOrMs) {
+    if (isoOrMs == null || isoOrMs === '') return '';
+    const value = typeof isoOrMs === 'string' && /^-?\d+(\.\d+)?$/.test(isoOrMs.trim())
+      ? Number(isoOrMs)
+      : isoOrMs;
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return humanTime(isoOrMs);
+    const diff = Date.now() - date.getTime();
+    if (diff < 60000) return 'just now';
+    const minutes = Math.floor(diff / 60000);
+    if (minutes < 60) return `${minutes}m ago`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours}h ago`;
+    const days = Math.floor(hours / 24);
+    if (days < 7) return `${days}d ago`;
+    return humanTime(date);
+  }
+
   function navItems(user, cfg) {
     const publicItems = [
       { href: '/', label: 'Home' },
@@ -118,7 +150,7 @@
     ];
     if (!user) {
       publicItems.push({ href: '/login', label: 'Login' });
-      if (cfg?.registrationEnabled !== false) publicItems.push({ href: '/register', label: 'Register' });
+      if (cfg?.registrationEnabled !== false) publicItems.push({ href: '/register', label: 'Request account' });
       return publicItems;
     }
     const items = [
@@ -132,7 +164,8 @@
     return items;
   }
 
-  function navGroups(user) {
+  function navGroups(user, opts) {
+    const adminArea = !!(opts && opts.adminArea);
     if (!user) {
       return [{ label: 'Main', items: [
         { href: '/', label: 'Home' },
@@ -141,26 +174,39 @@
       ] }];
     }
     if (user.role === 'admin') {
+      if (adminArea) {
+        return [
+          { label: 'Admin', items: [
+            { href: '/admin/dashboard', label: 'Dashboard' },
+            { href: '/admin/users', label: 'Users' },
+            { href: '/admin/campus', label: 'Campus' },
+            { href: '/admin/markers', label: 'Markers' },
+            { href: '/admin/categories', label: 'Categories' },
+            { href: '/admin/locations', label: 'Locations' },
+            { href: '/admin/logs', label: 'Logs' },
+            { href: '/admin/settings', label: 'App settings' },
+            { href: '/admin/system-health', label: 'System health' },
+          ] },
+          { label: 'App', items: [
+            { href: '/map', label: 'Map' },
+            { href: '/map3d', label: '3D Map' },
+            { href: '/live-location', label: 'Live Location' },
+            { href: '/profile', label: 'Profile' },
+          ] },
+        ];
+      }
       return [
         { label: 'Main', items: [
+          { href: '/dashboard', label: 'Dashboard' },
           { href: '/map', label: 'Map' },
           { href: '/map3d', label: '3D Map' },
           { href: '/live-location', label: 'Live Location' },
         ] },
-        { label: 'Admin', items: [
-          { href: '/admin/dashboard', label: 'Dashboard' },
-          { href: '/admin/users', label: 'Users' },
-          { href: '/admin/campus', label: 'Campus' },
-          { href: '/admin/markers', label: 'Markers' },
-          { href: '/admin/categories', label: 'Categories' },
-          { href: '/admin/locations', label: 'Locations' },
-          { href: '/admin/logs', label: 'Logs' },
-          { href: '/admin/settings', label: 'Settings' },
-          { href: '/admin/system-health', label: 'System health' },
-        ] },
         { label: 'Account', items: [
           { href: '/profile', label: 'Profile' },
-          { href: '/settings', label: 'Settings' },
+        ] },
+        { label: 'Admin', items: [
+          { href: '/admin/dashboard', label: 'Admin console' },
         ] },
       ];
     }
@@ -173,7 +219,6 @@
       ] },
       { label: 'Account', items: [
         { href: '/profile', label: 'Profile' },
-        { href: '/settings', label: 'Settings' },
       ] },
     ];
   }
@@ -274,18 +319,35 @@
     const appNav = $('#app-nav');
     const fallbackNav = $('header nav.row') || $('header nav');
     if (shell === 'app' && state.user) {
-      // App topbar shows only the user chip; page sidebars/bottom nav own
-      // navigation and logout. Fallback navs without #app-nav are page-owned
+      // App topbar shows the user menu; page sidebars/bottom nav own
+      // navigation. Fallback navs without #app-nav are page-owned
       // (e.g. /map's own #logout) and are left untouched.
       if (appNav) {
-        appNav.innerHTML = `<span class="user-chip">${esc(state.user.display_name || '')} (${esc(state.user.role || '')})</span>`;
-      }
-      const header = $('header');
-      if (header && !isAppFrame && !$('#badge-session')) {
-        const meta = document.createElement('div');
-        meta.className = 'header-meta';
-        meta.innerHTML = '<span id="badge-online" class="badge">Online</span><span id="badge-session" class="badge">Session</span><span id="badge-socket" class="badge">Socket: idle</span>';
-        header.appendChild(meta);
+        const adminArea = here.startsWith('/admin');
+        const adminLink = (state.user.role === 'admin' && !adminArea)
+          ? `<a href="${esc(appUrl('/admin/dashboard'))}" role="menuitem">Admin console</a>` : '';
+        appNav.innerHTML = `<div class="user-menu-wrap"><button type="button" class="user-menu-btn" aria-haspopup="menu" aria-expanded="false">${esc(state.user.display_name || '')} (${esc(state.user.role || '')})</button><div class="user-menu" role="menu" hidden><a href="${esc(appUrl('/profile'))}" role="menuitem">Profile</a>${adminLink}<button type="button" role="menuitem" data-logout>Sign out</button></div></div>`;
+        const menuBtn = appNav.querySelector('.user-menu-btn');
+        const menu = appNav.querySelector('.user-menu');
+        if (menuBtn && menu) {
+          const closeMenu = () => { menu.hidden = true; menuBtn.setAttribute('aria-expanded', 'false'); };
+          const openMenu = () => { menu.hidden = false; menuBtn.setAttribute('aria-expanded', 'true'); };
+          menuBtn.addEventListener('click', () => (menu.hidden ? openMenu() : closeMenu()));
+          menuBtn.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !menu.hidden) { closeMenu(); menuBtn.focus(); }
+          });
+          menu.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') { closeMenu(); menuBtn.focus(); }
+          });
+          document.addEventListener('click', (e) => {
+            const wrap = appNav.querySelector('.user-menu-wrap');
+            if (!menu.hidden && wrap && !wrap.contains(e.target)) closeMenu();
+          });
+          document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !menu.hidden) { closeMenu(); menuBtn.focus(); }
+          });
+          appNav.querySelector('[data-logout]')?.addEventListener('click', logout);
+        }
       }
     } else {
       const nav = appNav || fallbackNav;
@@ -308,7 +370,7 @@
 
     const side = $('#side-nav') || $('#sideNav') || $('[data-shell-sidebar]');
     if (shell === 'app' && state.user && side) {
-      side.innerHTML = navGroups(state.user).map((g) =>
+      side.innerHTML = navGroups(state.user, { adminArea: here.startsWith('/admin') }).map((g) =>
         `<div class="nav-group-label">${esc(g.label)}</div>` + g.items.map((i) => navLinkHtml(i, here)).join('')
       ).join('');
     }
@@ -317,7 +379,7 @@
     if (shell === 'app' && state.user && !isAppFrame) {
       if (!document.querySelector('.shell-bottom-nav')) {
         const bottomItems = [
-          { href: roleHome(state.user), label: state.user.role === 'admin' ? 'Admin Dashboard' : 'Dashboard' },
+          { href: '/dashboard', label: 'Dashboard' },
           { href: '/map', label: 'Map' },
           { href: '/map3d', label: '3D Map' },
           { href: '/live-location', label: 'Live Location' },
@@ -444,7 +506,7 @@
   window.IIUC = {
     $, $$, esc, api, apiUrl, appUrl, routePath, basePath: BASE_PATH,
     isCrossOriginApi, socketUrl, formObject, setNotice, noticeHtml,
-    setLoading, loadConfig, loadSession, renderShell, roleHome, navItems, navGroups, logout, connectSocket, state,
+    setLoading, loadConfig, loadSession, renderShell, roleHome, humanTime, relativeTime, navItems, navGroups, logout, connectSocket, state,
     toast, confirmAction,
   };
   window.api = api; window.$ = $; window.esc = esc; // compatibility for existing pages

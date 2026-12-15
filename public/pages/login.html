@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="iiuc-api-base" content="" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Login</title>
+  <title>Login · IIUC Live Campus Map</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
@@ -17,33 +17,31 @@
     <header class="app-header">
       <div class="brand"><h1 id="app-name">IIUC Live Campus Map</h1></div>
       <nav id="app-nav" class="app-nav" aria-label="Primary"></nav>
-      <div class="header-meta">
-        <span id="badge-online" class="badge">Online</span>
-        <span id="badge-session" class="badge">Session</span>
-      </div>
     </header>
-    <div class="statusbar"><span id="badge-socket" class="badge">Socket: idle</span><span class="muted">Use your assigned account. Errors are intentionally generic.</span></div>
     <main id="main" class="app-main" tabindex="-1">
-      <div class="grid-2">
-        <section class="card" aria-labelledby="login-title">
+      <section class="card" style="max-width:480px;margin:24px auto" aria-labelledby="login-title">
           <h2 id="login-title">Login</h2>
-          <p class="muted">Sign in to access role-aware campus features.</p>
-          <div id="loginNotice"></div>
-          <form id="loginForm" class="stack" novalidate>
-            <label>Email<input name="email" type="email" autocomplete="username" required /></label>
-            <label>Password<input name="password" type="password" autocomplete="current-password" required /></label>
-            <button class="primary" type="submit">Login</button>
-          </form>
-        </section>
-        <section class="card" aria-labelledby="help-title">
-          <h3 id="help-title">Account access</h3>
-          <p class="muted">If registration is enabled by administrators, you can request a student or teacher account.</p>
-          <p id="registerHelp"><a href="/register">Request an account</a></p>
-          <div id="sessionInfo" class="notice info">Checking session�</div>
-        </section>
-      </div>
+          <div id="signedInCard" class="stack" hidden>
+            <p id="signedInText">You're signed in.</p>
+            <div class="actions">
+              <a id="continueBtn" class="button primary" href="/dashboard">Continue</a>
+              <button id="switchBtn" class="button secondary" type="button">Switch account</button>
+            </div>
+          </div>
+          <div id="loginFormArea">
+            <p class="muted">Sign in to open the campus map.</p>
+            <div id="loginNotice"></div>
+            <form id="loginForm" class="stack" novalidate>
+              <label>Email<input name="email" type="email" autocomplete="username" required /></label>
+              <label>Password<input name="password" type="password" autocomplete="current-password" required /></label>
+              <button class="primary" type="submit">Login</button>
+            </form>
+            <p id="registerHelp" class="muted">No account yet? <a href="/register">Request an account</a></p>
+          </div>
+        <div id="sessionInfo" class="notice info">Checking session…</div>
+      </section>
     </main>
-    <footer class="app-footer"><span>&copy; <span data-app-name>IIUC Live Campus Map</span></span><span>Protected by session and CSRF controls.</span></footer>
+    <footer class="app-footer"><span>&copy; <span data-app-name>IIUC Live Campus Map</span></span><span>Base map data &copy; OpenStreetMap contributors.</span></footer>
   </div>
   <script src="../js/config.js"></script><script src="../js/app.js"></script>
   <script>
@@ -54,9 +52,30 @@
       const params = new URLSearchParams(location.search);
       if (params.get('reason') === 'session') IIUC.setNotice($('#loginNotice'), 'warn', 'Your session expired. Please sign in again.');
       if (params.get('registration') === 'disabled') IIUC.setNotice($('#loginNotice'), 'warn', 'Registration is currently disabled.');
+      const switchBtn = $('#switchBtn');
+      if (switchBtn) {
+        switchBtn.addEventListener('click', async () => {
+          switchBtn.disabled = true;
+          try { await IIUC.api('/api/v1/auth/logout', { method: 'POST' }); } catch (_) {}
+          const signedInCard = $('#signedInCard');
+          const loginFormArea = $('#loginFormArea');
+          if (signedInCard) signedInCard.hidden = true;
+          if (loginFormArea) loginFormArea.hidden = false;
+          const sessionInfo = $('#sessionInfo');
+          if (sessionInfo) sessionInfo.textContent = 'No active session.';
+          switchBtn.disabled = false;
+        });
+      }
       try {
         const me = await IIUC.api('/api/v1/auth/me');
-        $('#sessionInfo').innerHTML = `Signed in as <strong>${IIUC.esc(me.data.user.display_name)}</strong> (${IIUC.esc(me.data.user.role)}). <a href="${IIUC.esc(IIUC.roleHome(me.data.user))}">Continue</a>`;
+        const user = me.data.user;
+        $('#signedInText').textContent = `You're signed in as ${user.display_name || ''}`;
+        $('#continueBtn').href = IIUC.appUrl(IIUC.roleHome(user));
+        const signedInCard = $('#signedInCard');
+        const loginFormArea = $('#loginFormArea');
+        if (signedInCard) signedInCard.hidden = false;
+        if (loginFormArea) loginFormArea.hidden = true;
+        $('#sessionInfo').innerHTML = `Signed in as <strong>${IIUC.esc(user.display_name)}</strong>.`;
       } catch (_) {
         $('#sessionInfo').innerHTML = 'No active session.';
       }
@@ -83,7 +102,7 @@
           } else if (code === 'ACCOUNT_DISABLED') {
             IIUC.setNotice($('#loginNotice'), 'error', 'This account is disabled. Contact a campus administrator.');
           } else {
-            IIUC.setNotice($('#loginNotice'), 'error', err.message || 'Unable to sign in.');
+            IIUC.setNotice($('#loginNotice'), 'error', 'Could not sign in. Please try again.');
           }
         } finally { btn.disabled = false; }
       });
