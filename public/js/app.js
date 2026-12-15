@@ -295,7 +295,7 @@
             { href: '/admin/categories', label: 'Categories' },
             { href: '/admin/locations', label: 'Locations' },
             { href: '/admin/logs', label: 'Logs' },
-            { href: '/admin/settings', label: 'App settings' },
+            { href: '/admin/settings', label: 'Site settings' },
             { href: '/admin/system-health', label: 'System health' },
           ] },
           { label: 'App', items: [
