@@ -40,14 +40,14 @@
             <div class="panel-section" id="layersSection">
               <h3>Layers</h3>
               <div class="layer-toggles" aria-label="Campus layer toggles">
-                <label><input type="checkbox" id="layerBuildings" checked /> Buildings <span class="layer-count" id="countBuildings">(0)</span></label>
-                <label><input type="checkbox" id="layerRoads" checked /> Roads <span class="layer-count" id="countRoads">(0)</span></label>
-                <label><input type="checkbox" id="layerPois" checked /> POIs <span class="layer-count" id="countPois">(0)</span></label>
+                <label><input type="checkbox" id="layerBuildings" checked /> Buildings</label>
+                <label><input type="checkbox" id="layerRoads" checked /> Roads</label>
+                <label><input type="checkbox" id="layerPois" checked /> POIs</label>
                 <label><input type="checkbox" id="layerMarkers" checked /> Markers</label>
                 <label><input type="checkbox" id="layerLive" checked /> Live users</label>
               </div>
               <details class="map-legend" id="mapLegend" aria-label="Map legend">
-                <summary>Legend <span class="legend-item campus-summary" id="campusSummary">0 campus features</span></summary>
+                <summary>Legend</summary>
                 <div class="legend-items">
                   <span class="legend-item"><span class="legend-swatch swatch-building"></span>Building</span>
                   <span class="legend-item"><span class="legend-swatch swatch-poi"></span>POI</span>
@@ -67,10 +67,10 @@
               <button id="fitCampus" type="button" class="secondary" title="Fit the map to seeded IIUC campus data">Fit campus</button>
             </div>
             <div class="panel-section">
-              <h3>Places</h3><div id="campusCount" class="status"></div><div id="campusList" class="list"></div>
+              <h3>Places</h3><div id="campusCount" class="status">Loading places…</div><div id="campusList" class="list"></div>
             </div>
             <div class="panel-section">
-              <h3>Markers</h3><div id="markerCount" class="status"></div><div id="markerList" class="list"></div>
+              <h3>Markers</h3><div id="markerCount" class="status">Loading markers…</div><div id="markerList" class="list"></div>
               <div id="markerFormWrap" hidden>
                 <h4>Add a marker</h4>
                 <form id="markerForm" class="marker-form">
@@ -149,7 +149,7 @@
           </aside>
           <p id="msg" class="status"></p>
         </div>
-        <p class="muted map-legal-note">Base map: selectable OpenStreetMap-derived providers; &copy; OpenStreetMap contributors (<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">copyright and licence</a>). Attribution is shown on the map and changes with the selected provider. Campus building, road, and facility data: &copy; OpenStreetMap contributors, licensed under the <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database License (ODbL) 1.0</a>. Browser geolocation requires user permission and a secure context in deployment (HTTPS) or localhost. Admin role does not bypass location privacy by default.</p>
+        <p class="muted map-legal-note">Base map: selectable OpenStreetMap-derived providers; &copy; OpenStreetMap contributors (<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">copyright and licence</a>). Attribution is shown on the map and changes with the selected provider. Campus building, road, and facility data: &copy; OpenStreetMap contributors, licensed under the <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">Open Database License (ODbL) 1.0</a>. Browser geolocation requires user permission and a secure connection (HTTPS) or localhost. Admin role does not bypass location privacy by default.</p>
       </div>
     </div>
     <footer class="app-footer"><span>&copy; <span data-app-name>IIUC Live Campus Map</span></span><span>Base map data &copy; OpenStreetMap contributors.</span></footer>
@@ -737,18 +737,6 @@
       return { points, counts, bounds };
     }
 
-    function updateLayerCounts(counts, total) {
-      const c = counts || {};
-      const buildings = c.building || 0, roads = c.road || 0, pois = c.poi || 0;
-      $('#countBuildings').textContent = `(${buildings})`;
-      $('#countRoads').textContent = `(${roads})`;
-      $('#countPois').textContent = `(${pois})`;
-      const summary = $('#campusSummary');
-      if (summary) summary.textContent = `${Number(total) || 0} campus feature${Number(total) === 1 ? '' : 's'}`;
-    }
-
-    function resetCampusCounts() { updateLayerCounts({}, 0); }
-
     function applyLayerToggles() {
       const pairs = [
         ['layerBuildings', campusBuildingsLayer],
@@ -877,6 +865,7 @@
     }
 
     async function loadCampus() {
+      $('#campusCount').textContent = 'Loading places…';
       const q = ($('#q').value || '').trim();
       const categoryId = $('#campusCategory').value || '';
       const verifiedOnly = $('#verifiedOnly').checked;
@@ -891,25 +880,24 @@
         : items;
       campusDirectoryItems = directoryItems;
       const rendered = renderCampus(items);
-      updateLayerCounts(rendered.counts, items.length);
 
       if (!hasFilters) campusHasData = items.length > 0;
 
       if (!items.length) {
-        $('#campusCount').textContent = '0 campus features';
+        $('#campusCount').textContent = 'No places match.';
         const message = (hasFilters && campusHasData)
           ? 'No campus locations match the current filters.'
           : 'Campus data not seeded yet. Run the campus seed script to add buildings, roads, and facilities.';
         $('#campusList').innerHTML = `<span class="muted">${esc(message)}</span>`;
       } else if (!directoryItems.length) {
-        $('#campusCount').textContent = `0 shown${hasFilters ? ' (filtered)' : ''}`;
+        $('#campusCount').textContent = 'No places match.';
         const message = (hasFilters && campusHasData)
           ? 'No campus locations match the current filters.'
           : 'No named campus places are available yet.';
         $('#campusList').innerHTML = `<span class="muted">${esc(message)}</span>`;
       } else {
         campusDirectoryItems = directoryItems;
-        $('#campusCount').textContent = `${directoryItems.length} shown${hasFilters ? ' (filtered)' : ''}`;
+        $('#campusCount').textContent = '';
         $('#campusList').innerHTML = directoryItems.map((i, idx) => {
           const displayName = i._displayName || i.name || i.title || '';
           const cat = esc(i._studentCategory || i.category_name || i.category || 'uncategorized');
@@ -923,13 +911,14 @@
     }
 
     async function loadMarkers() {
+      $('#markerCount').textContent = 'Loading markers…';
       markerLayer.clearLayers();
       const q = encodeURIComponent($('#q').value || '');
       const markerCat = encodeURIComponent($('#markerCategory').value || '');
       const d = await api(`/api/v1/markers?q=${q}&categoryId=${markerCat}`);
       const items = (d && d.data && d.data.items) ? d.data.items : [];
       currentMarkerItems = items;
-      $('#markerCount').textContent = `${items.length} shown`;
+      $('#markerCount').textContent = items.length ? '' : 'No markers match.';
       $('#markerList').innerHTML = items.map((i, idx)=>`<div class="place-row" data-marker-idx="${idx}" tabindex="0" role="button" aria-label="Show ${esc(i.title || 'marker')} details"><b>${esc(i.title)}</b> <span class="muted">${esc(i.category_name||'')}</span><br><span class="muted">by ${esc(i.owner_name || 'unknown')}</span></div>`).join('') || '<span class="muted">No markers match.</span>';
       const points = [];
       items.forEach(i => {
@@ -948,7 +937,6 @@
       catch (e) {
         errors.push(`Campus: ${e.message}`);
         clearCampusLayers();
-        resetCampusCounts();
         $('#campusCount').textContent = 'Unavailable';
         $('#campusList').innerHTML = `<span class="error">${esc(e.message)}</span>`;
       }
@@ -958,7 +946,7 @@
       applyLayerToggles();
       if (errors.length) show(errors.join(' | '), 'status error');
       else if (!campus.items.length) show('Campus data not seeded yet.', 'status');
-      else show(`Loaded ${campus.directoryItems ? campus.directoryItems.length : campus.items.length} campus places and ${markers.items.length} markers.`, 'status ok');
+      else show('Campus places and markers loaded.', 'status ok');
     }
 
     function renderLive(items) {
@@ -1158,7 +1146,7 @@
         const s = document.createElement('script');
         s.src = src;
         s.onload = () => resolve(true);
-        s.onerror = () => reject(new Error('Socket client failed to load from ' + src));
+        s.onerror = () => reject(new Error('Live updates failed to load.'));
         document.head.appendChild(s);
       });
       return !!window.io;
@@ -1197,7 +1185,7 @@
         socket.on('location:removed', async (payload)=>{ if (payload?.userId === me.data.user.id) await stopSharingLocal('Sharing ended.'); api('/api/v1/location/visible').then(d=>renderLive(d.data.items)).catch(()=>{}); });
         socket.on('marker:created', loadAll); socket.on('marker:updated', loadAll); socket.on('marker:deleted', loadAll);
         socket.on('connect_error', (e)=>show('Live updates connection problem: '+e.message,'status error'));
-      } catch (e) { show('Socket unavailable: ' + e.message, 'status error'); }
+      } catch (e) { show('Live updates are unavailable right now.', 'status error'); }
     }
     const panelSheetBtn = document.getElementById('panelSheetBtn');
     const mapPanelEl = document.getElementById('mapPanel');

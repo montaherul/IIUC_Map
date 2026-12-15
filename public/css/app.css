@@ -641,3 +641,17 @@ body.shell-open .shell-overlay { opacity: 1; visibility: visible; pointer-events
 .quick-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
 .pending-row { gap: 10px; flex-wrap: wrap; }
 .card[hidden], #detailsCard[hidden] { display: none !important; }
+
+/* Admin Places curation */
+.place-select-col { width: 36px; }
+.place-select, .place-select-all { width: auto; margin: 0; }
+.place-bulk-bar {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  margin: 10px 0; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel-soft);
+}
+.place-picker-wrap { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; }
+.place-picker-map {
+  height: 220px; border: 1px solid var(--line); border-radius: var(--radius-md);
+  background: var(--panel-soft);
+}
