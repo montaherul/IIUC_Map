@@ -164,7 +164,8 @@
     return items;
   }
 
-  function navGroups(user) {
+  function navGroups(user, opts) {
+    const adminArea = !!(opts && opts.adminArea);
     if (!user) {
       return [{ label: 'Main', items: [
         { href: '/', label: 'Home' },
@@ -173,26 +174,39 @@
       ] }];
     }
     if (user.role === 'admin') {
+      if (adminArea) {
+        return [
+          { label: 'Admin', items: [
+            { href: '/admin/dashboard', label: 'Dashboard' },
+            { href: '/admin/users', label: 'Users' },
+            { href: '/admin/campus', label: 'Campus' },
+            { href: '/admin/markers', label: 'Markers' },
+            { href: '/admin/categories', label: 'Categories' },
+            { href: '/admin/locations', label: 'Locations' },
+            { href: '/admin/logs', label: 'Logs' },
+            { href: '/admin/settings', label: 'App settings' },
+            { href: '/admin/system-health', label: 'System health' },
+          ] },
+          { label: 'App', items: [
+            { href: '/map', label: 'Map' },
+            { href: '/map3d', label: '3D Map' },
+            { href: '/live-location', label: 'Live Location' },
+            { href: '/profile', label: 'Profile' },
+          ] },
+        ];
+      }
       return [
         { label: 'Main', items: [
+          { href: '/dashboard', label: 'Dashboard' },
           { href: '/map', label: 'Map' },
           { href: '/map3d', label: '3D Map' },
           { href: '/live-location', label: 'Live Location' },
         ] },
-        { label: 'Admin', items: [
-          { href: '/admin/dashboard', label: 'Dashboard' },
-          { href: '/admin/users', label: 'Users' },
-          { href: '/admin/campus', label: 'Campus' },
-          { href: '/admin/markers', label: 'Markers' },
-          { href: '/admin/categories', label: 'Categories' },
-          { href: '/admin/locations', label: 'Locations' },
-          { href: '/admin/logs', label: 'Logs' },
-          { href: '/admin/settings', label: 'Settings' },
-          { href: '/admin/system-health', label: 'System health' },
-        ] },
         { label: 'Account', items: [
           { href: '/profile', label: 'Profile' },
-          { href: '/settings', label: 'Settings' },
+        ] },
+        { label: 'Admin', items: [
+          { href: '/admin/dashboard', label: 'Admin console' },
         ] },
       ];
     }
@@ -205,7 +219,6 @@
       ] },
       { label: 'Account', items: [
         { href: '/profile', label: 'Profile' },
-        { href: '/settings', label: 'Settings' },
       ] },
     ];
   }
@@ -306,11 +319,35 @@
     const appNav = $('#app-nav');
     const fallbackNav = $('header nav.row') || $('header nav');
     if (shell === 'app' && state.user) {
-      // App topbar shows only the user chip; page sidebars/bottom nav own
-      // navigation and logout. Fallback navs without #app-nav are page-owned
+      // App topbar shows the user menu; page sidebars/bottom nav own
+      // navigation. Fallback navs without #app-nav are page-owned
       // (e.g. /map's own #logout) and are left untouched.
       if (appNav) {
-        appNav.innerHTML = `<span class="user-chip">${esc(state.user.display_name || '')} (${esc(state.user.role || '')})</span>`;
+        const adminArea = here.startsWith('/admin');
+        const adminLink = (state.user.role === 'admin' && !adminArea)
+          ? `<a href="${esc(appUrl('/admin/dashboard'))}" role="menuitem">Admin console</a>` : '';
+        appNav.innerHTML = `<div class="user-menu-wrap"><button type="button" class="user-menu-btn" aria-haspopup="menu" aria-expanded="false">${esc(state.user.display_name || '')} (${esc(state.user.role || '')})</button><div class="user-menu" role="menu" hidden><a href="${esc(appUrl('/profile'))}" role="menuitem">Profile</a>${adminLink}<button type="button" role="menuitem" data-logout>Sign out</button></div></div>`;
+        const menuBtn = appNav.querySelector('.user-menu-btn');
+        const menu = appNav.querySelector('.user-menu');
+        if (menuBtn && menu) {
+          const closeMenu = () => { menu.hidden = true; menuBtn.setAttribute('aria-expanded', 'false'); };
+          const openMenu = () => { menu.hidden = false; menuBtn.setAttribute('aria-expanded', 'true'); };
+          menuBtn.addEventListener('click', () => (menu.hidden ? openMenu() : closeMenu()));
+          menuBtn.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !menu.hidden) { closeMenu(); menuBtn.focus(); }
+          });
+          menu.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') { closeMenu(); menuBtn.focus(); }
+          });
+          document.addEventListener('click', (e) => {
+            const wrap = appNav.querySelector('.user-menu-wrap');
+            if (!menu.hidden && wrap && !wrap.contains(e.target)) closeMenu();
+          });
+          document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !menu.hidden) { closeMenu(); menuBtn.focus(); }
+          });
+          appNav.querySelector('[data-logout]')?.addEventListener('click', logout);
+        }
       }
     } else {
       const nav = appNav || fallbackNav;
@@ -333,7 +370,7 @@
 
     const side = $('#side-nav') || $('#sideNav') || $('[data-shell-sidebar]');
     if (shell === 'app' && state.user && side) {
-      side.innerHTML = navGroups(state.user).map((g) =>
+      side.innerHTML = navGroups(state.user, { adminArea: here.startsWith('/admin') }).map((g) =>
         `<div class="nav-group-label">${esc(g.label)}</div>` + g.items.map((i) => navLinkHtml(i, here)).join('')
       ).join('');
     }
@@ -342,7 +379,7 @@
     if (shell === 'app' && state.user && !isAppFrame) {
       if (!document.querySelector('.shell-bottom-nav')) {
         const bottomItems = [
-          { href: roleHome(state.user), label: state.user.role === 'admin' ? 'Admin Dashboard' : 'Dashboard' },
+          { href: '/dashboard', label: 'Dashboard' },
           { href: '/map', label: 'Map' },
           { href: '/map3d', label: '3D Map' },
           { href: '/live-location', label: 'Live Location' },

@@ -130,7 +130,7 @@
     <footer class="app-footer"><span>&copy; <span data-app-name>IIUC Live Campus Map</span></span><span>Base map data &copy; OpenStreetMap contributors.</span></footer>
   </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script src="../js/config.js"></script><script src="../js/app.js"></script>
+  <script src="../js/config.js"></script><script src="../js/places.js"></script><script src="../js/app.js"></script>
   <script>
     // Real IIUC Kumira campus framing (main campus polygon: OSM way 276731950).
     // The map opens framed on campus, but panning/zooming is NOT locked to
@@ -804,6 +804,11 @@
 
       // limit=500 + offset pagination, so a 200-row API default can never hide features.
       const items = await fetchAllCampus({ q, categoryId, verifiedOnly });
+      // Geometry drawing stays untouched (all items feed renderCampus); the
+      // directory list (incl. search results via q) shows curated places only.
+      const directoryItems = (window.IIUCPlaces && typeof window.IIUCPlaces.curate === 'function')
+        ? window.IIUCPlaces.curate(items)
+        : items;
       const rendered = renderCampus(items);
       updateLayerCounts(rendered.counts, items.length);
 
@@ -815,23 +820,24 @@
           ? 'No campus locations match the current filters.'
           : 'Campus data not seeded yet. Run the campus seed script to add buildings, roads, and facilities.';
         $('#campusList').innerHTML = `<span class="muted">${esc(message)}</span>`;
+      } else if (!directoryItems.length) {
+        $('#campusCount').textContent = `0 shown${hasFilters ? ' (filtered)' : ''}`;
+        const message = (hasFilters && campusHasData)
+          ? 'No campus locations match the current filters.'
+          : 'No named campus places are available yet.';
+        $('#campusList').innerHTML = `<span class="muted">${esc(message)}</span>`;
       } else {
-        const c = rendered.counts;
-        $('#campusCount').textContent = `${items.length} shown${hasFilters ? ' (filtered)' : ''} � ${c.building || 0} buildings � ${c.road || 0} roads � ${c.poi || 0} POIs`;
-        $('#campusList').innerHTML = items.map((i) => {
-          const geo = parseGeo(i);
-          const kind = campusKind(i, geo || undefined);
-          const geomType = geometryTypeLabel(geo) || 'point';
-          const cat = esc(i.category_name || i.category || 'uncategorized');
-          const lat = num(i.latitude), lng = num(i.longitude);
-          const coords = (lat != null && lng != null) ? `${lat.toFixed(5)}, ${lng.toFixed(5)}` : '';
-          const meta = [geomType, coords, i.source, i.is_verified ? 'verified' : ''].filter(Boolean).join(' &bull; ');
-          return `<div><b>${esc(displayCampusName(i, kind))}</b> <span class="muted">${esc(kindLabel(kind))} &bull; ${cat}</span><br><span class="muted">${meta}</span>${i.description?`<br><span>${esc(i.description)}</span>`:''}</div>`;
+        $('#campusCount').textContent = `${directoryItems.length} shown${hasFilters ? ' (filtered)' : ''}`;
+        $('#campusList').innerHTML = directoryItems.map((i) => {
+          const displayName = i._displayName || i.name || i.title || '';
+          const cat = esc(i._studentCategory || i.category_name || i.category || 'uncategorized');
+          const verified = i.is_verified ? ' <span class="badge ok">Verified</span>' : '';
+          return `<div><b>${esc(displayName)}</b> <span class="muted">${cat}</span>${verified}</div>`;
         }).join('');
       }
 
       maybeAutoFit(rendered.bounds, !hasFilters);
-      return { items, points: rendered.points, counts: rendered.counts, bounds: rendered.bounds };
+      return { items, directoryItems, points: rendered.points, counts: rendered.counts, bounds: rendered.bounds };
     }
 
     async function loadMarkers() {
@@ -869,7 +875,7 @@
       applyLayerToggles();
       if (errors.length) show(errors.join(' | '), 'status error');
       else if (!campus.items.length) show('Campus data not seeded yet.', 'status');
-      else show(`Loaded ${campus.items.length} campus features and ${markers.items.length} markers.`, 'status ok');
+      else show(`Loaded ${campus.directoryItems ? campus.directoryItems.length : campus.items.length} campus places and ${markers.items.length} markers.`, 'status ok');
     }
 
     function renderLive(items) {

@@ -59,7 +59,7 @@
       <span>Base map data &copy; OpenStreetMap contributors.</span>
     </footer>
   </div>
-  <script src="../js/config.js"></script><script src="../js/app.js"></script>
+  <script src="../js/config.js"></script><script src="../js/places.js"></script><script src="../js/app.js"></script>
   <script>
     (async () => {
       const shell = await IIUC.renderShell({ shell: 'public' });
@@ -83,13 +83,16 @@
       }
       const status = $('#previewStatus'), list = $('#previewList'), empty = $('#previewEmpty');
       try {
-        const res = await fetch(IIUC.apiUrl('/api/v1/campus?limit=5'), { headers: { 'X-Requested-With': 'fetch' }, credentials: IIUC.isCrossOriginApi() ? 'include' : 'same-origin' });
+        const res = await fetch(IIUC.apiUrl('/api/v1/campus?limit=500'), { headers: { 'X-Requested-With': 'fetch' }, credentials: IIUC.isCrossOriginApi() ? 'include' : 'same-origin' });
         const data = await res.json().catch(() => ({}));
         status.hidden = true;
-        const items = Array.isArray(data?.data?.items) ? data.data.items : [];
-        if (!items.length) { empty.hidden = false; return; }
+        const items = Array.isArray(data?.data?.items) ? data.data.items : (Array.isArray(data?.data) ? data.data : []);
+        const places = (window.IIUCPlaces && typeof window.IIUCPlaces.importantPlaces === 'function')
+          ? window.IIUCPlaces.importantPlaces(items, 4)
+          : items.slice(0, 4);
+        if (!places.length) { empty.hidden = false; return; }
         list.hidden = false;
-        list.innerHTML = items.map(i => `<div><strong>${IIUC.esc(i.name)}</strong> <span class="muted">${IIUC.esc(i.category_name || 'campus')}</span></div>`).join('');
+        list.innerHTML = places.map(i => `<div><strong>${IIUC.esc(i._displayName || i.name)}</strong> <span class="muted">${IIUC.esc(i._studentCategory || i.category_name || i.category || 'campus')}</span></div>`).join('');
       } catch (e) {
         status.outerHTML = IIUC.noticeHtml('warn', 'Public preview is unavailable right now. The full map may require sign-in or data setup.');
       }
