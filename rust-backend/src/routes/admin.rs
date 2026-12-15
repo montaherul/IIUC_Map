@@ -587,6 +587,14 @@ async fn delete_user(
         .bind(uid).execute(&state.db).await.map_err(db_err)?;
     sqlx::query("UPDATE audit_logs SET actor_user_id=NULL WHERE actor_user_id=?")
         .bind(uid).execute(&state.db).await.map_err(db_err)?;
+    sqlx::query("UPDATE users SET approved_by=NULL WHERE approved_by=?")
+        .bind(uid).execute(&state.db).await.map_err(db_err)?;
+    // verified_by/updated_by only exist in DBs where the plan2 migrations
+    // ran; best-effort so deletion still works where they are absent.
+    let _ = sqlx::query("UPDATE campus_locations SET verified_by=NULL, updated_by=NULL WHERE verified_by=? OR updated_by=?")
+        .bind(uid).bind(uid).execute(&state.db).await;
+    let _ = sqlx::query("UPDATE categories SET updated_by=NULL WHERE updated_by=?")
+        .bind(uid).execute(&state.db).await;
     sqlx::query("DELETE FROM location_audience_members WHERE user_id=? OR viewer_id=?")
         .bind(uid).bind(uid).execute(&state.db).await.map_err(db_err)?;
     sqlx::query("DELETE FROM live_locations WHERE user_id=?")
