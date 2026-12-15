@@ -5,7 +5,7 @@
   <meta name="iiuc-api-base" content="" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
-  <title>Live Location - IIUC Live Campus Map</title>
+  <title>Live Location · IIUC Live Campus Map</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
@@ -17,7 +17,6 @@
     <header class="app-header">
       <div class="brand"><h1 id="app-name">IIUC Live Campus Map</h1></div>
       <nav id="app-nav" class="app-nav" aria-label="Primary"></nav>
-      <div class="header-meta"><span id="badge-online" class="badge">Online</span><span id="badge-session" class="badge">Session</span><span id="badge-socket" class="badge">Socket: idle</span></div>
     </header>
     <div class="app-body">
       <aside class="app-sidebar" data-shell-sidebar>
@@ -29,7 +28,7 @@
         <section class="card">
           <p class="eyebrow">Your live location</p>
           <h2>Live Location</h2>
-          <p class="muted">Sharing is opt-in, audience-restricted, and ends on stop, expiry, or stale timeout. Your browser only sends GPS while this page is sharing.</p>
+          <p class="muted">Sharing is opt-in, and ends when you stop it, it expires, or your last update gets too old. Your browser only sends GPS while this page is sharing.</p>
           <div id="llNotice" aria-live="polite"></div>
           <div class="row">
             <span id="llStateBadge" class="badge warn">Sharing: loading…</span>
@@ -70,7 +69,7 @@
             <button id="llResume" class="button secondary" type="button" hidden>Resume</button>
             <button id="llStop" class="button danger" type="button">Stop sharing</button>
           </div>
-          <p id="llGeo" class="status">GPS idle.</p>
+          <p id="llGeo" class="status">Location is off.</p>
           <p id="llWhoText" class="muted">Who can see me: loading…</p>
         </section>
         <section class="card" aria-labelledby="llVisibleTitle">
@@ -199,10 +198,10 @@
             if (prefs.audience && prefs.audience !== 'none') $id('llAudience').value = prefs.audience;
             toggleSelectedAudience();
             if (prefs.audience === 'selected') setSelectedAudienceIds(prefs.selectedUserIds);
-            $id('llGeo').textContent = prefs.expires_at ? `Sharing enabled until ${prefs.expires_at}` : 'Sharing enabled.';
+            $id('llGeo').textContent = prefs.expires_at ? `Sharing enabled until ${IIUC.humanTime ? IIUC.humanTime(prefs.expires_at) : prefs.expires_at}` : 'Sharing enabled.';
             setStateBadge('ok', 'Sharing: on');
-            $id('llStatusText').textContent = prefs.expires_at ? `Sharing enabled until ${prefs.expires_at}` : 'Sharing enabled.';
-            $id('llWhoText').textContent = `Who can see me: ${audienceLabel(prefs.audience)}${prefs.expires_at ? ` until ${prefs.expires_at}` : ''}.`;
+            $id('llStatusText').textContent = prefs.expires_at ? `Sharing enabled until ${IIUC.humanTime ? IIUC.humanTime(prefs.expires_at) : prefs.expires_at}` : 'Sharing enabled.';
+            $id('llWhoText').textContent = `Who can see me: ${audienceLabel(prefs.audience)}${prefs.expires_at ? ` until ${IIUC.humanTime ? IIUC.humanTime(prefs.expires_at) : prefs.expires_at}` : ''}.`;
           } else if (prefs.paused) {
             // Paused keeps the audience but removes the live point until resumed.
             if (prefs.audience && prefs.audience !== 'none') $id('llAudience').value = prefs.audience;

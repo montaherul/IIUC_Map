@@ -110,6 +110,38 @@
     return '/dashboard';
   }
 
+  function humanTime(isoOrMs) {
+    if (isoOrMs == null || isoOrMs === '') return '';
+    const value = typeof isoOrMs === 'string' && /^-?\d+(\.\d+)?$/.test(isoOrMs.trim())
+      ? Number(isoOrMs)
+      : isoOrMs;
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    try {
+      return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function relativeTime(isoOrMs) {
+    if (isoOrMs == null || isoOrMs === '') return '';
+    const value = typeof isoOrMs === 'string' && /^-?\d+(\.\d+)?$/.test(isoOrMs.trim())
+      ? Number(isoOrMs)
+      : isoOrMs;
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return humanTime(isoOrMs);
+    const diff = Date.now() - date.getTime();
+    if (diff < 60000) return 'just now';
+    const minutes = Math.floor(diff / 60000);
+    if (minutes < 60) return `${minutes}m ago`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours}h ago`;
+    const days = Math.floor(hours / 24);
+    if (days < 7) return `${days}d ago`;
+    return humanTime(date);
+  }
+
   function navItems(user, cfg) {
     const publicItems = [
       { href: '/', label: 'Home' },
@@ -118,7 +150,7 @@
     ];
     if (!user) {
       publicItems.push({ href: '/login', label: 'Login' });
-      if (cfg?.registrationEnabled !== false) publicItems.push({ href: '/register', label: 'Register' });
+      if (cfg?.registrationEnabled !== false) publicItems.push({ href: '/register', label: 'Request account' });
       return publicItems;
     }
     const items = [
@@ -280,13 +312,6 @@
       if (appNav) {
         appNav.innerHTML = `<span class="user-chip">${esc(state.user.display_name || '')} (${esc(state.user.role || '')})</span>`;
       }
-      const header = $('header');
-      if (header && !isAppFrame && !$('#badge-session')) {
-        const meta = document.createElement('div');
-        meta.className = 'header-meta';
-        meta.innerHTML = '<span id="badge-online" class="badge">Online</span><span id="badge-session" class="badge">Session</span><span id="badge-socket" class="badge">Socket: idle</span>';
-        header.appendChild(meta);
-      }
     } else {
       const nav = appNav || fallbackNav;
       if (nav) {
@@ -444,7 +469,7 @@
   window.IIUC = {
     $, $$, esc, api, apiUrl, appUrl, routePath, basePath: BASE_PATH,
     isCrossOriginApi, socketUrl, formObject, setNotice, noticeHtml,
-    setLoading, loadConfig, loadSession, renderShell, roleHome, navItems, navGroups, logout, connectSocket, state,
+    setLoading, loadConfig, loadSession, renderShell, roleHome, humanTime, relativeTime, navItems, navGroups, logout, connectSocket, state,
     toast, confirmAction,
   };
   window.api = api; window.$ = $; window.esc = esc; // compatibility for existing pages

@@ -39,13 +39,11 @@
   <main class="app-main fluid dash-main">
     <div class="spread" style="margin-bottom:16px">
       <div>
-        <p class="eyebrow" style="margin:0 0 6px 0">Student / Teacher</p>
         <h2 id="welcome">Welcome</h2>
         <p id="statusLine" class="muted" style="margin:6px 0 0 0">Loading your dashboard...</p>
       </div>
       <div class="row">
         <span id="shareBadge" class="badge warn">Sharing: off</span>
-        <span id="netBadge" class="badge">Online</span>
       </div>
     </div>
 
@@ -53,12 +51,10 @@
       <div class="card">
         <div class="muted">Your role</div>
         <div id="roleCard" class="dash-value">-</div>
-        <div class="muted">Admin controls are hidden for user accounts.</div>
       </div>
       <div class="card">
         <div class="muted">Campus points</div>
         <div id="poiCard" class="dash-value">-</div>
-        <div class="muted">Loaded from campus GeoJSON.</div>
       </div>
       <div class="card">
         <div class="muted">Visible live users</div>
@@ -108,13 +104,9 @@
     el.className = 'badge ' + (on ? 'ok' : 'warn');
     el.textContent = text || (on ? 'Sharing: on' : 'Sharing: off');
   };
-  document.getElementById('netBadge').textContent = navigator.onLine ? 'Online' : 'Offline';
-  window.addEventListener('online', () => document.getElementById('netBadge').textContent = 'Online');
-  window.addEventListener('offline', () => document.getElementById('netBadge').textContent = 'Offline');
-
   let me;
   try {
-    // renderShell builds the role-aware sidebar (no admin links for normal
+    // renderShell builds the sidebar (no admin links for normal
     // users) and redirects anonymous visitors to /login.
     const shell = await IIUC.renderShell({ requireAuth: true });
     if (shell?.redirected) return;

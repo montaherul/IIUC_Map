@@ -15,7 +15,7 @@
 </head>
 <body>
   <div class="map-page-shell">
-    <header class="app-header"><div class="brand"><h1 id="app-name">IIUC Live Campus Map</h1></div><nav id="app-nav" class="app-nav" aria-label="Primary"></nav><span id="session" class="status"></span></header>
+    <header class="app-header"><div class="brand"><h1 id="app-name">IIUC Live Campus Map</h1></div><nav id="app-nav" class="app-nav" aria-label="Primary"></nav><span id="session" class="status" hidden></span></header>
     <div class="app-body">
       <aside class="app-sidebar map-shell-sidebar" data-shell-sidebar aria-label="Navigation"><nav id="side-nav" class="side-nav" aria-label="Primary"></nav><div class="spacer"></div><button id="logout" class="button secondary" type="button">Logout</button></aside>
       <section class="map-panel" id="mapPanel" aria-label="Campus panel">
@@ -106,7 +106,7 @@
             <button id="locResume" class="secondary" type="button" hidden>Resume</button>
             <button id="locStop" class="danger" type="button">Stop sharing</button>
             <span id="locStateBadge" class="badge warn">Sharing: off</span>
-            <span id="geo" class="status">GPS idle.</span>
+            <span id="geo" class="status">Location is off.</span>
           </div>
           <p class="muted live-sharing-note">Sharing is opt-in, audience-restricted, and ends on stop, expiry, or stale timeout.</p>
         </div>

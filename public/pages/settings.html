@@ -5,7 +5,7 @@
   <meta name="iiuc-api-base" content="" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
-  <title>Settings - IIUC Live Campus Map</title>
+  <title>Settings · IIUC Live Campus Map</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
@@ -17,7 +17,6 @@
     <header class="app-header">
       <div class="brand"><h1 id="app-name">IIUC Live Campus Map</h1></div>
       <nav id="app-nav" class="app-nav" aria-label="Primary"></nav>
-      <div class="header-meta"><span id="badge-online" class="badge">Online</span><span id="badge-session" class="badge">Session</span><span id="badge-socket" class="badge">Socket: idle</span></div>
     </header>
     <div class="app-body">
       <aside class="app-sidebar" data-shell-sidebar>
@@ -164,9 +163,9 @@
         badge.textContent = sharing ? 'Sharing: on' : (paused ? 'Sharing: paused' : 'Sharing: off');
         const audience = prefs?.audience || 'none';
         $id('stShareText').textContent = sharing
-          ? `Sharing with ${audienceLabel(audience)}${prefs.expires_at ? ` until ${prefs.expires_at}` : ''}.`
+          ? `Sharing with ${audienceLabel(audience)}${prefs.expires_at ? ` until ${IIUC.humanTime ? IIUC.humanTime(prefs.expires_at) : prefs.expires_at}` : ''}.`
           : (paused
-            ? `Sharing paused. Last audience: ${audienceLabel(audience)}${prefs.expires_at ? ` (would expire ${prefs.expires_at})` : ''}.`
+            ? `Sharing paused. Last audience: ${audienceLabel(audience)}${prefs.expires_at ? ` (would expire ${IIUC.humanTime ? IIUC.humanTime(prefs.expires_at) : prefs.expires_at})` : ''}.`
             : 'Not sharing your location.');
         if (prefs?.audience && prefs.audience !== 'none') $id('stAudience').value = prefs.audience;
         toggleSelectedAudience();
