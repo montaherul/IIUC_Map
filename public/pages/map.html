@@ -162,9 +162,12 @@
             <p id="detailDistance" class="muted" hidden></p>
             <button id="detailFlyBtn" class="primary" type="button">Show on map</button>
             <div class="place-detail-actions">
-              <a id="detailDirections" class="button secondary" target="_blank" rel="noopener">Directions</a>
+              <button id="detailDirections" class="button secondary" type="button">Directions</button>
+              <button id="routeModeCar" class="button secondary route-mode-btn" type="button" aria-pressed="true">Car</button>
+              <button id="routeModeWalk" class="button secondary route-mode-btn" type="button" aria-pressed="false">Walk</button>
               <button id="detailFavBtn" class="button secondary" type="button" aria-pressed="false">Save place</button>
             </div>
+            <p id="detailRouteInfo" class="muted" hidden></p>
             <div id="detailNearbyWrap" hidden>
               <h4>Nearby</h4>
               <div id="detailNearbyList" class="list"></div>
@@ -615,6 +618,7 @@
     const campusPoisLayer = L.layerGroup().addTo(map);
     const markerLayer = L.layerGroup().addTo(map);
     const liveLayer = L.layerGroup().addTo(map);
+    const routeLayer = L.layerGroup().addTo(map);
     const liveMarkers = new Map();
     const msg = $('#msg');
     let msgTimer = null;
@@ -1672,6 +1676,8 @@
     const FAVOURITE_PLACES_KEY = 'iiuc.favouritePlaces';
     const RECENT_PLACES_KEY = 'iiuc.recentPlaces';
     let currentDetailPlace = null;
+    let routeMode = 'driving';
+    let routeLine = null;
     let currentNearbyItems = [];
     function readStoredPlaces(key) {
       try {
@@ -1714,11 +1720,88 @@
     function updateDetailDirections() {
       const el = document.getElementById('detailDirections');
       if (!el) return;
-      if (!detailLatLng) { el.hidden = true; el.removeAttribute('href'); return; }
-      let href = `https://www.google.com/maps/dir/?api=1&destination=${detailLatLng[0]},${detailLatLng[1]}`;
-      if (lastGps) href += `&origin=${lastGps[0]},${lastGps[1]}`;
-      el.href = href;
-      el.hidden = false;
+      el.hidden = !detailLatLng;
+      el.disabled = !detailLatLng;
+      if (!detailLatLng) clearRoute();
+    }
+    function setRouteInfo(text) {
+      const el = document.getElementById('detailRouteInfo');
+      if (!el) return;
+      el.textContent = text || '';
+      el.hidden = !text;
+    }
+    function clearRoute() {
+      routeLine = null;
+      if (typeof routeLayer !== 'undefined' && routeLayer) routeLayer.clearLayers();
+      setRouteInfo('');
+    }
+    function formatRouteDuration(seconds) {
+      const mins = Math.max(1, Math.round(Number(seconds || 0) / 60));
+      if (mins < 60) return `${mins} min`;
+      const h = Math.floor(mins / 60);
+      const m = mins % 60;
+      return m ? `${h} h ${m} min` : `${h} h`;
+    }
+    function getOriginPosition() {
+      return new Promise((resolve, reject) => {
+        if (!navigator.geolocation) { reject(new Error('unsupported')); return; }
+        navigator.geolocation.getCurrentPosition(
+          (pos) => resolve([pos.coords.latitude, pos.coords.longitude]),
+          (err) => reject(err),
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+        );
+      });
+    }
+    async function requestRoute() {
+      if (!detailLatLng) return;
+      let origin = lastGps;
+      if (!origin) {
+        try {
+          origin = await getOriginPosition();
+          lastGps = origin;
+          if (typeof updateDetailDistance === 'function') updateDetailDistance();
+        } catch (_) {
+          setRouteInfo('Could not get your location. Allow location access, then try Directions again.');
+          return;
+        }
+      }
+      clearRoute();
+      setRouteInfo('Finding route…');
+      const base = routeMode === 'walking'
+        ? 'https://routing.openstreetmap.de/routed-foot/route/v1/driving'
+        : 'https://router.project-osrm.org/route/v1/driving';
+      const url = `${base}/${origin[1]},${origin[0]};${detailLatLng[1]},${detailLatLng[0]}?overview=full&geometries=geojson`;
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 10000);
+      try {
+        const res = await fetch(url, { signal: ctrl.signal });
+        clearTimeout(timer);
+        if (!res.ok) throw new Error('route failed');
+        const body = await res.json();
+        const route = body && body.routes && body.routes[0];
+        const coords = route && route.geometry && route.geometry.coordinates;
+        if (!route || !Array.isArray(coords) || coords.length < 2) throw new Error('no route');
+        const latlngs = coords.map((c) => [Number(c[1]), Number(c[0])]).filter((c) => Number.isFinite(c[0]) && Number.isFinite(c[1]));
+        if (latlngs.length < 2) throw new Error('no route');
+        const cssVar = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();
+        routeLine = L.polyline(latlngs, { color: cssVar || '#0B6B4F', weight: 5, opacity: 0.85 }).addTo(routeLayer);
+        L.circleMarker(origin, { radius: 6, color: '#fff', weight: 2, fillColor: '#2563eb', fillOpacity: 1 }).addTo(routeLayer);
+        L.circleMarker(detailLatLng, { radius: 6, color: '#fff', weight: 2, fillColor: cssVar || '#0B6B4F', fillOpacity: 1 }).addTo(routeLayer);
+        map.fitBounds(routeLine.getBounds().pad(0.08));
+        const km = (Number(route.distance || 0) / 1000).toFixed(1);
+        setRouteInfo(`${km} km · about ${formatRouteDuration(route.duration)} ${routeMode === 'walking' ? 'on foot' : 'by car'}`);
+      } catch (_) {
+        clearTimeout(timer);
+        setRouteInfo('Route not available right now. Try again.');
+      }
+    }
+    function setRouteMode(mode) {
+      routeMode = mode;
+      const carBtn = document.getElementById('routeModeCar');
+      const walkBtn = document.getElementById('routeModeWalk');
+      if (carBtn) carBtn.setAttribute('aria-pressed', String(mode === 'driving'));
+      if (walkBtn) walkBtn.setAttribute('aria-pressed', String(mode === 'walking'));
+      if (routeLine) requestRoute();
     }
     function renderDetailNearby() {
       const wrap = document.getElementById('detailNearbyWrap');
@@ -1781,14 +1864,19 @@
       });
     }
     function humanizeDetailDescription(description) {
-      const text = String(description || '');
-      const m = /^\s*([A-Za-z]+):\s*(.+)$/.exec(text);
-      if (!m) return text;
-      const keys = { amenity: true, building: true, highway: true, tourism: true, leisure: true, shop: true, craft: true };
-      if (!keys[m[1].toLowerCase()]) return text;
-      const value = m[2].trim();
-      if (value === 'yes') return '';
-      return value ? value.charAt(0).toUpperCase() + value.slice(1) : '';
+      const text = String(description || '').trim();
+      if (!text) return '';
+      const keys = { amenity: true, building: true, highway: true, tourism: true, leisure: true, shop: true, craft: true, religion: true };
+      // Multi-part OSM-style descriptions ("Yes; Amenity: place_of_worship; Religion: muslim")
+      // become plain sentences; bare values ("yes") are dropped.
+      const parts = text.split(';').map((seg) => {
+        const m = /^\s*([A-Za-z]+):\s*(.+)$/.exec(seg.trim());
+        if (!m) return seg.trim();
+        const value = m[2].trim();
+        if (!keys[m[1].toLowerCase()] || value.toLowerCase() === 'yes') return '';
+        return value.charAt(0).toUpperCase() + value.slice(1).replace(/_/g, ' ');
+      }).filter(Boolean);
+      return parts.join('. ');
     }
     function showPlaceDetail(detail) {
       detail = detail || {};
@@ -1797,6 +1885,7 @@
       // close the panel (incl. mobile sheet classes) so both never show.
       closePanel(false);
       closeSharing(false);
+      clearRoute();
       const titleEl = document.getElementById('detailTitle');
       const categoryEl = document.getElementById('detailCategory');
       const descEl = document.getElementById('detailDesc');
@@ -1826,6 +1915,7 @@
     function hidePlaceDetail(returnFocus) {
       if (!placeDetailEl || placeDetailEl.hidden) return;
       placeDetailEl.hidden = true;
+      clearRoute();
       detailLatLng = null;
       if (returnFocus !== false) {
         // Panel is closed while detail is open, so return focus to Places.
@@ -1843,6 +1933,12 @@
         map.flyTo(detailLatLng, Math.max(map.getZoom() || 16, 16));
       });
     }
+    const detailDirectionsBtn = document.getElementById('detailDirections');
+    if (detailDirectionsBtn) detailDirectionsBtn.addEventListener('click', () => requestRoute());
+    const routeModeCarBtn = document.getElementById('routeModeCar');
+    if (routeModeCarBtn) routeModeCarBtn.addEventListener('click', () => setRouteMode('driving'));
+    const routeModeWalkBtn = document.getElementById('routeModeWalk');
+    if (routeModeWalkBtn) routeModeWalkBtn.addEventListener('click', () => setRouteMode('walking'));
     const placeDetailClose = document.getElementById('placeDetailClose');
     if (placeDetailClose) placeDetailClose.addEventListener('click', () => hidePlaceDetail(true));
     const detailFavBtn = document.getElementById('detailFavBtn');
