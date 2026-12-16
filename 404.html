@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>IIUC Live Campus Map</title>
+  <meta http-equiv="refresh" content="0;url=/public/pages/" />
+</head>
+<body>
+  <p>Redirecting to <a id="link" href="/public/pages/">IIUC Live Campus Map</a>...</p>
+  <script>
+    (function () {
+      var path = location.pathname || '';
+      var idx = path.indexOf('/public/');
+      var dest = (idx >= 0 ? path.slice(0, idx) : '') + '/public/pages/' + location.search + location.hash;
+      document.getElementById('link').href = dest;
+      location.replace(dest);
+    })();
+  </script>
+</body>
+</html>
