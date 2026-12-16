@@ -884,6 +884,7 @@
     function renderDirectoryPins(directoryItems) {
       directoryPinsLayer.clearLayers();
       (directoryItems || []).forEach((item) => {
+        if (studentCatFilter && studentCategoryOf(item) !== studentCatFilter) return;
         const ll = typeof itemLatLng === 'function' ? itemLatLng(item) : null;
         if (!ll) return;
         const cat = studentCategoryOf(item);
@@ -1588,6 +1589,10 @@
         studentCatFilter = btn.getAttribute('data-student-cat') || '';
         syncStudentCatChips();
         if (campusDirectoryItems && campusDirectoryItems.length) renderCampusDirectoryList(campusDirectoryItems);
+        if (typeof renderDirectoryPins === 'function' && campusDirectoryItems) renderDirectoryPins(campusDirectoryItems);
+        if (typeof syncDirectoryPins === 'function') syncDirectoryPins();
+        // Results live in the places panel — open it so the filter is visible.
+        if (typeof openPanel === 'function') openPanel();
       });
       syncStudentCatChips();
     }
