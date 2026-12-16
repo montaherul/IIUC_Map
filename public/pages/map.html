@@ -18,7 +18,7 @@
   <div class="map-page-shell">
     <header class="app-header"><div class="brand"><h1 id="app-name">IIUC Live Campus Map</h1></div><nav id="app-nav" class="app-nav" aria-label="Primary"></nav><span id="session" class="status" hidden></span></header>
     <div class="app-body">
-      <aside class="app-sidebar map-shell-sidebar" data-shell-sidebar aria-label="Navigation"><nav id="side-nav" class="side-nav" aria-label="Primary"></nav><div class="spacer"></div><button id="logout" class="button secondary" type="button">Logout</button></aside>
+      <aside class="app-sidebar map-shell-sidebar" data-shell-sidebar aria-label="Navigation"><nav id="side-nav" class="side-nav" aria-label="Primary"><a href="/">Home</a><a href="/map" aria-current="page">Map</a><a href="/map3d">3D Map</a><a href="/login">Sign in</a></nav><div class="spacer"></div><button id="logout" class="button secondary" type="button" hidden>Logout</button></aside>
       <div class="map-workspace">
         <section class="map-panel" id="mapPanel" aria-label="Campus panel">
           <div class="map-panel-head">
@@ -365,18 +365,22 @@
     }
 
     function buildTileLayer(provider) {
-      return L.tileLayer(provider.urlTemplate, {
+      const tileOptions = {
         minZoom: provider.minZoom != null ? provider.minZoom : 0,
         maxZoom: provider.maxZoom != null ? provider.maxZoom : 19,
         attribution: provider.attribution,
-        subdomains: provider.subdomains,
         // Request-reduction options: no retina duplication, no cache-busting,
         // no tile prefetching. Leaflet still honours provider cache headers.
         keepBuffer: 1,
         updateWhenIdle: true,
         updateWhenZooming: false,
         detectRetina: false,
-      });
+      };
+      // Only pass subdomains when the provider defines them: explicitly
+      // passing undefined overwrites Leaflet's default and crashes tile
+      // URL generation (_getSubdomain reads .length) — grey void bug.
+      if (provider.subdomains) tileOptions.subdomains = provider.subdomains;
+      return L.tileLayer(provider.urlTemplate, tileOptions);
     }
 
     function activateTileFallback(reason) {
@@ -976,7 +980,7 @@
     }
 
     async function fetchCampusPage(path, filters, offset) {
-      const d = await api(`${path}?${campusQuery(filters, offset)}`, { timeoutMs: 8000 });
+      const d = await api(`${path}?${campusQuery(filters, offset)}`, { timeoutMs: 8000, noRedirectOnAuth: true });
       const payload = d && d.data;
       let items = [];
       if (Array.isArray(payload)) items = payload;
@@ -1068,7 +1072,10 @@
           return items;
         } catch (e) {
           lastError = e;
-          if (!isNotFoundError(e)) throw e;
+          // 401/403 (signed-out preview or expired session) and 404/405
+          // (endpoint absent on this backend/static host) must fall through
+          // to the bundled GeoJSON snapshot, not abort the whole map load.
+          if (!isNotFoundError(e) && e.status !== 401 && e.status !== 403 && e.status !== 404 && e.status !== 405) throw e;
           if (campusEndpoint === path) campusEndpoint = null;
         }
       }
@@ -1079,7 +1086,7 @@
 
     async function loadCategories() {
       try {
-        const d = await api('/api/v1/categories', { timeoutMs: 8000 });
+        const d = await api('/api/v1/categories', { timeoutMs: 8000, noRedirectOnAuth: true });
         const items = (d && d.data && d.data.items) ? d.data.items : [];
         const campus = items.filter(c => c.kind === 'campus');
         const marker = items.filter(c => c.kind === 'marker');
@@ -1142,7 +1149,7 @@
       markerLayer.clearLayers();
       const q = encodeURIComponent($('#q').value || '');
       const markerCat = encodeURIComponent($('#markerCategory').value || '');
-      const d = await api(`/api/v1/markers?q=${q}&categoryId=${markerCat}`, { timeoutMs: 8000 });
+      const d = await api(`/api/v1/markers?q=${q}&categoryId=${markerCat}`, { timeoutMs: 8000, noRedirectOnAuth: true });
       const items = (d && d.data && d.data.items) ? d.data.items : [];
       currentMarkerItems = items;
       $('#markerCount').textContent = items.length ? '' : 'No markers match.';
@@ -1170,8 +1177,11 @@
         if (retryBtn) retryBtn.addEventListener('click', () => { loadAll().catch((err) => show(err.message, 'status error')); });
       }
       try { markers = await loadMarkers(); }
-      catch (e) { errors.push(`Markers: ${e.message}`); $('#markerCount').textContent = 'Unavailable'; $('#markerList').innerHTML = `<span class="error">${esc(e.message)}</span>`; }
-      try { const live = await api('/api/v1/location/visible', { timeoutMs: 8000 }); renderLive((live && live.data && live.data.items) || []); } catch (e) { /* optional auth */ }
+      catch (e) {
+        if (e.status !== 401 && e.status !== 403) errors.push(`Markers: ${e.message}`);
+        $('#markerCount').textContent = 'Unavailable'; $('#markerList').innerHTML = `<span class="error">${esc(e.message)}</span>`;
+      }
+      try { const live = await api('/api/v1/location/visible', { timeoutMs: 8000, noRedirectOnAuth: true }); renderLive((live && live.data && live.data.items) || []); } catch (e) { /* optional auth */ }
       applyLayerToggles();
       if (errors.length) show(errors.join(' | '), 'status error');
       else if (!campus.items.length) show('Campus data not seeded yet.', 'status');
@@ -1410,6 +1420,8 @@
       try {
         me = await api('/api/v1/auth/me', { timeoutMs: 8000, noRedirectOnAuth: true });
         $('#session').textContent = `${me.data.user.display_name} (${me.data.user.role})`;
+        const logoutBtnEl = document.getElementById('logout');
+        if (logoutBtnEl) logoutBtnEl.hidden = false;
         // Header nav (incl. admin-only links) is handled by IIUC.renderShell() above.
         await loadAudienceCandidates();
         await syncLocationStatus();
