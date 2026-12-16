@@ -1,0 +1,27 @@
+# IIUC Live Campus Map — one-command full-stack deployment.
+#   docker compose up --build -d
+# Then open http://localhost:4003 (frontend + API + live location, same origin).
+# See docs/DOCKER.md.
+
+services:
+  app:
+    build: .
+    container_name: iiuc-map
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "4003"
+      DATABASE_PATH: /build/data/db/app.db
+      SESSION_DB_PATH: /build/data/db/sessions.db
+      CORS_ORIGIN: http://localhost:4003
+    ports:
+      - "4003:4003"
+    volumes:
+      - app-data:/build/data/db
+
+volumes:
+  app-data:
