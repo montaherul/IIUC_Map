@@ -67,8 +67,13 @@ jobs:
         uses: actions/configure-pages@v5
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+        # Direct upload-artifact@v4 (the upload-pages-artifact@v3 wrapper
+        # intermittently failed with "No artifacts named github-pages were
+        # found" at the deploy step). deploy-pages expects an artifact
+        # named exactly "github-pages" from upload-artifact v4.
+        uses: actions/upload-artifact@v4
         with:
+          name: github-pages
           path: _site
 
       - name: Deploy to GitHub Pages

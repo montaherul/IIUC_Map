@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>3D Map · IIUC Live Campus Map</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230B6B4F'/%3E%3Ctext x='16' y='21' font-size='12' font-family='Arial,sans-serif' font-weight='bold' fill='white' text-anchor='middle'%3EII%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <script>(function(){try{document.documentElement.classList.add('shell-loading');setTimeout(function(){document.documentElement.classList.remove('shell-loading')},2500);var t=localStorage.getItem('iiuc-theme');if(t!=='light'&&t!=='dark'&&t!=='system')t='system';var e=t==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;document.documentElement.dataset.theme=e;document.documentElement.style.colorScheme=e;}catch(_){document.documentElement.dataset.theme='dark';}})();</script>
@@ -281,7 +282,7 @@
         var clientProviders = [
           { id:'osm-standard', label:'OpenStreetMap Standard', urlTemplate:'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors', minZoom:0, maxZoom:19, policyUrl:'https://operations.osmfoundation.org/policies/tiles/', policySummary:'Best-effort interactive use only. Requires a browser Referer and visible attribution.', requiresReferer:true },
           { id:'osm-de', label:'OpenStreetMap Germany', urlTemplate:'https://tile.openstreetmap.de/{z}/{x}/{y}.png', attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors', minZoom:0, maxZoom:19, policyUrl:'https://www.openstreetmap.de/germanstyle/', policySummary:'Non-commercial embedding with per-IP rate limiting. Keep attribution visible and avoid bulk or automated tile requests.', requiresReferer:false },
-          { id:'esri-dark', label:'Dark map', urlTemplate:'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', attribution:'Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics & GIS User Community', minZoom:0, maxZoom:19 },
+          { id:'osm-dark', label:'Dark map', urlTemplate:'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors', minZoom:0, maxZoom:19 },
           { id:'satellite', label:'Satellite', urlTemplate:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attribution:'Tiles © Esri — Source: Esri, i-cubed, Maxar, Earthstar Geographics', minZoom:0, maxZoom:19 }
         ];
         var providers = clientProviders.map(function (fallback) {
@@ -302,13 +303,13 @@
         }
         var chosen = null;
         // Boot rule: a stored provider wins ONLY as an explicit non-theme
-        // choice (satellite / osm-de). Stored osm-standard / esri-dark (and
+        // choice (satellite / osm-de). Stored osm-standard / osm-dark (and
         // any retired stored id, which no longer resolves) follow the theme.
         if ((saved === 'satellite' || saved === 'osm-de') && hasProvider(saved)) {
           chosen = saved;
         } else {
           var effective = document.documentElement && document.documentElement.dataset && document.documentElement.dataset.theme;
-          if (effective === 'dark' && hasProvider('esri-dark')) chosen = 'esri-dark';
+          if (effective === 'dark' && hasProvider('osm-dark')) chosen = 'osm-dark';
           else if (effective === 'light' && hasProvider('osm-standard')) chosen = 'osm-standard';
           else if (saved && hasProvider(saved)) chosen = saved;
           else chosen = tiles.defaultProvider || (providers[0] && providers[0].id);
@@ -319,6 +320,8 @@
       }
       function updateTileLabel() {
         var p = activeProvider();
+        var shell = document.querySelector('.map3d-shell');
+        if (shell) shell.classList.toggle('dark-basemap', p.id === 'osm-dark');
         $('styleLabel').textContent = (p.id === 'osm-standard' || p.id === 'osm-de') ? 'OSM Map' : (p.label || 'OSM Map');
         if (!state.tilesDown) setStatus('Connected / ' + p.label, 'ok');
       }
@@ -553,8 +556,8 @@
             if (!effective || !state.map || !state.providerId) return;
             if (state.map.isStyleLoaded && !state.map.isStyleLoaded()) return;
             var cur = state.providerId;
-            if (cur !== 'osm-standard' && cur !== 'osm-de' && cur !== 'esri-dark') return;
-            var targetId = effective === 'dark' ? 'esri-dark' : 'osm-standard';
+            if (cur !== 'osm-standard' && cur !== 'osm-de' && cur !== 'osm-dark' && cur !== 'esri-dark') return;
+            var targetId = effective === 'dark' ? 'osm-dark' : 'osm-standard';
             if (cur === targetId) return;
             var target = providerById(targetId);
             if (!target || target.id !== targetId) return;

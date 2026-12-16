@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>Map · IIUC Live Campus Map</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230B6B4F'/%3E%3Ctext x='16' y='21' font-size='12' font-family='Arial,sans-serif' font-weight='bold' fill='white' text-anchor='middle'%3EII%3C/text%3E%3C/svg%3E" />
   <script>(function(){try{document.documentElement.classList.add('shell-loading');setTimeout(function(){document.documentElement.classList.remove('shell-loading')},2500);var t=localStorage.getItem('iiuc-theme');if(t!=='light'&&t!=='dark'&&t!=='system')t='system';var e=t==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;document.documentElement.dataset.theme=e;document.documentElement.style.colorScheme=e;}catch(_){document.documentElement.dataset.theme='dark';}})();</script>
   <link rel="stylesheet" href="../vendor/leaflet/leaflet.css" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -227,15 +228,15 @@
     // Canonical basemap list (identical in map3d.html). The retired
     // watermarked dark basemap is dropped by rebuilding this exact list:
     // server-provided entries win when present, client defaults fill gaps.
-    // esri-dark pairs with the dark theme; satellite is an explicit user
-    // choice that theme swaps never override.
+    // osm-dark (OSM tiles + dark CSS filter) pairs with the dark theme;
+    // satellite is an explicit user choice that theme swaps never override.
     const TILE_CLIENT_PROVIDERS = [
       { id: 'osm-standard', label: 'OpenStreetMap Standard', urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors', minZoom: 0, maxZoom: 19, policyUrl: 'https://operations.osmfoundation.org/policies/tiles/', policySummary: 'Best-effort interactive use only. Requires a browser Referer and visible attribution.', requiresReferer: true },
       { id: 'osm-de', label: 'OpenStreetMap Germany', urlTemplate: 'https://tile.openstreetmap.de/{z}/{x}/{y}.png', attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors', minZoom: 0, maxZoom: 19, policyUrl: 'https://www.openstreetmap.de/germanstyle/', policySummary: 'Non-commercial embedding with per-IP rate limiting. Keep attribution visible and avoid bulk or automated tile requests.', requiresReferer: false },
-      { id: 'esri-dark', label: 'Dark map', urlTemplate: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', attribution: 'Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics & GIS User Community', minZoom: 0, maxZoom: 19 },
+      { id: 'osm-dark', label: 'Dark map', urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors', minZoom: 0, maxZoom: 19, className: 'dark-tiles' },
       { id: 'satellite', label: 'Satellite', urlTemplate: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attribution: 'Tiles © Esri — Source: Esri, i-cubed, Maxar, Earthstar Geographics', minZoom: 0, maxZoom: 19 },
     ];
-    const TILE_PROVIDER_ORDER = ['osm-standard', 'osm-de', 'esri-dark', 'satellite'];
+    const TILE_PROVIDER_ORDER = ['osm-standard', 'osm-de', 'osm-dark', 'satellite'];
 
     function mergeClientTileProviders(config) {
       if (!config || !Array.isArray(config.providers)) return config;
@@ -316,12 +317,12 @@
       if (fromUrl && tileProviderById(config, fromUrl)) return fromUrl;
       const stored = storageGet(TILE_PROVIDER_STORAGE_KEY);
       // Boot rule: a stored provider wins ONLY as an explicit non-theme
-      // choice (satellite / osm-de). Stored osm-standard / esri-dark (and any
+      // choice (satellite / osm-de). Stored osm-standard / osm-dark (and any
       // retired stored id, which no longer resolves to a provider above)
       // follow the effective theme instead.
       if ((stored === 'satellite' || stored === 'osm-de') && tileProviderById(config, stored)) return stored;
       const effective = (document.documentElement && document.documentElement.dataset && document.documentElement.dataset.theme) || null;
-      if (effective === 'dark' && tileProviderById(config, 'esri-dark')) return 'esri-dark';
+      if (effective === 'dark' && tileProviderById(config, 'osm-dark')) return 'osm-dark';
       if (effective === 'light' && tileProviderById(config, 'osm-standard')) return 'osm-standard';
       if (config.defaultProvider && tileProviderById(config, config.defaultProvider)) return config.defaultProvider;
       if (stored && tileProviderById(config, stored)) return stored;
@@ -380,6 +381,7 @@
       // passing undefined overwrites Leaflet's default and crashes tile
       // URL generation (_getSubdomain reads .length) — grey void bug.
       if (provider.subdomains) tileOptions.subdomains = provider.subdomains;
+      if (provider.className) tileOptions.className = provider.className;
       return L.tileLayer(provider.urlTemplate, tileOptions);
     }
 
@@ -497,8 +499,8 @@
           || (document.documentElement && document.documentElement.dataset && document.documentElement.dataset.theme);
         if (!effective || !tileState.provider) return;
         const currentId = tileState.provider.id;
-        if (!['osm-standard', 'osm-de', 'esri-dark'].includes(currentId)) return;
-        const targetId = effective === 'dark' ? 'esri-dark' : 'osm-standard';
+        if (!['osm-standard', 'osm-de', 'osm-dark', 'esri-dark'].includes(currentId)) return;
+        const targetId = effective === 'dark' ? 'osm-dark' : 'osm-standard';
         if (currentId === targetId) return;
         const target = tileProviderById(tileState.config, targetId);
         // Layer-only swap: applyTileProvider never moves center/zoom.
