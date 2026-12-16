@@ -82,6 +82,8 @@ npm start
 
 Single-server shortcut: opening http://localhost:4003 directly also works (the backend serves the same frontend same-origin).
 
+**Docker (one command, full stack):** with Docker installed, `docker compose up --build -d` builds and runs everything (frontend + Rust backend + SQLite volume) on http://localhost:4003 — see `docs/DOCKER.md`.
+
 ## Run (legacy single-port, Node)
 
 ```powershell

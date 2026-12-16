@@ -1,0 +1,12 @@
+.git
+.github
+node_modules
+rust-backend/target
+_site
+.env
+.env.local
+data/*.db
+data/*.db-shm
+data/*.db-wal
+data/db
+*.log
