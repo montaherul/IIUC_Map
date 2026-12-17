@@ -154,7 +154,8 @@
             </div>
             <p class="muted live-sharing-note">Sharing is opt-in. It ends when you stop it or when the time you chose runs out.</p>
             <div class="sharing-live-now">
-              <h3>Live now</h3><div id="liveList" class="list"></div>
+              <div class="spread"><h3>Live now</h3><button id="demoSimBtn" class="button secondary" type="button" aria-pressed="false">Demo users</button></div>
+              <div id="liveList" class="list"></div>
             </div>
           </section>
           <aside id="placeDetail" class="place-detail" hidden aria-label="Place details">
@@ -165,10 +166,12 @@
             <p id="detailCategory" class="muted"></p>
             <p id="detailDesc"></p>
             <p id="detailDistance" class="muted" hidden></p>
+            <p id="detailLiveInfo" class="muted" hidden></p>
             <p id="detailVisited" class="muted" hidden><span class="badge ok">Visited</span></p>
             <button id="detailFlyBtn" class="primary" type="button">Show on map</button>
             <div class="place-detail-actions">
               <button id="detailDirections" class="button secondary" type="button">Directions</button>
+              <button id="detailFollowBtn" class="button secondary" type="button" aria-pressed="false" hidden>Follow</button>
               <button id="routeModeCar" class="button secondary route-mode-btn" type="button" aria-pressed="true">Car</button>
               <button id="routeModeWalk" class="button secondary route-mode-btn" type="button" aria-pressed="false">Walk</button>
               <button id="detailFavBtn" class="button secondary" type="button" aria-pressed="false">Save place</button>
@@ -625,6 +628,7 @@
     const campusPoisLayer = L.layerGroup().addTo(map);
     const markerLayer = L.layerGroup().addTo(map);
     const liveLayer = L.layerGroup().addTo(map);
+    const trailLayer = L.layerGroup().addTo(map);
     const routeLayer = L.layerGroup().addTo(map);
     const liveMarkers = new Map();
     const msg = $('#msg');
@@ -853,6 +857,7 @@
         ['layerPois', campusPoisLayer],
         ['layerMarkers', markerLayer],
         ['layerLive', liveLayer],
+        ['layerLive', trailLayer],
       ];
       pairs.forEach(([id, layer]) => {
         const on = document.getElementById(id)?.checked;
@@ -1203,14 +1208,147 @@
       else { if (msgTimer) clearTimeout(msgTimer); msg.textContent = ''; msg.className = 'status'; }
     }
 
+    // --- Live presence: smooth persistent markers, trails, speed, follow ---
+    const liveTrails = new Map();      // userId -> {line, points:[[lat,lng],...]}
+    const livePosCache = new Map();    // userId -> {lat,lng,at}
+    const liveSpeed = new Map();       // userId -> km/h (computed client-side)
+    let lastRealLiveItems = [];
+    let prevLiveIds = null;            // null until first render (silent init)
+    let followUserId = null;
+    let demoOn = false;
+    let demoTimer = null;
+    let demoItemsCache = [];
+    const DEMO_USERS = [
+      { key: 'demo-rafi', displayName: 'Demo · Rafi', speedMps: 1.5, loop: [[22.4928, 91.7190], [22.4978, 91.7205], [22.4998, 91.7255], [22.4978, 91.7300], [22.4938, 91.7290]] },
+      { key: 'demo-nusrat', displayName: 'Demo · Nusrat', speedMps: 2.4, loop: [[22.4990, 91.7305], [22.4950, 91.7315], [22.4915, 91.7270], [22.4925, 91.7215], [22.4965, 91.7205]] },
+      { key: 'demo-tanvir', displayName: 'Demo · Tanvir', speedMps: 1.2, loop: [[22.4905, 91.7225], [22.4945, 91.7180], [22.4985, 91.7195], [22.4980, 91.7265], [22.4930, 91.7275]] },
+    ];
+    const demoState = DEMO_USERS.map((_, i) => ({ seg: i * 2 % 5, t: 0 }));
+    function animateLiveMarker(marker, target) {
+      const start = marker.getLatLng();
+      if (start.lat === target[0] && start.lng === target[1]) return;
+      const t0 = performance.now();
+      const dur = 900;
+      function step(t) {
+        const k = Math.min(1, (t - t0) / dur);
+        const e = 1 - Math.pow(1 - k, 3);
+        marker.setLatLng([start.lat + (target[0] - start.lat) * e, start.lng + (target[1] - start.lng) * e]);
+        if (k < 1) requestAnimationFrame(step);
+      }
+      requestAnimationFrame(step);
+    }
+    function recordLivePosition(item, lat, lng) {
+      const key = item.userId;
+      const at = item.recordedAt ? Date.parse(item.recordedAt) : Date.now();
+      const prev = livePosCache.get(key);
+      if (prev && Number.isFinite(at) && at > prev.at) {
+        const distM = haversineMeters([prev.lat, prev.lng], [lat, lng]);
+        const dtH = (at - prev.at) / 3600000;
+        if (dtH > 0) liveSpeed.set(key, distM / 1000 / dtH);
+        let trail = liveTrails.get(key);
+        if (!trail) {
+          trail = { line: L.polyline([], { color: item._demo ? '#d97b5b' : '#16a34a', weight: 3, opacity: 0.55, pane: 'liveUsersPane' }).addTo(trailLayer), points: [] };
+          liveTrails.set(key, trail);
+        }
+        const lastPt = trail.points[trail.points.length - 1];
+        if (!lastPt || haversineMeters(lastPt, [lat, lng]) > 5) {
+          trail.points.push([lat, lng]);
+          if (trail.points.length > 30) trail.points.shift();
+          trail.line.setLatLngs(trail.points);
+        }
+      }
+      livePosCache.set(key, { lat, lng, at: Number.isFinite(at) ? at : Date.now() });
+    }
+    function updateDetailLiveInfo() {
+      const el = document.getElementById('detailLiveInfo');
+      if (!el) return;
+      const uid = currentDetailPlace && currentDetailPlace.userId;
+      if (!uid || !placeDetailEl || placeDetailEl.hidden) { el.hidden = true; el.textContent = ''; return; }
+      const item = (currentLiveItems || []).find((i) => String(i.userId) === String(uid));
+      const kmh = liveSpeed.get(uid);
+      const parts = [];
+      if (item && item._demo) parts.push('Demo user');
+      if (kmh != null && Number.isFinite(kmh)) parts.push(kmh >= 1 ? `Moving · ${Math.round(kmh)} km/h` : 'Stationary');
+      if (item && item.recordedAt && window.IIUC && IIUC.relativeTime) parts.push(`Updated ${IIUC.relativeTime(item.recordedAt)}`);
+      el.textContent = parts.join(' · ');
+      el.hidden = !el.textContent;
+    }
     function renderLive(items) {
       items = Array.isArray(items) ? items : [];
-      liveLayer.clearLayers(); liveMarkers.clear();
-      currentLiveItems = items || [];
-      $('#liveList').innerHTML = (items || []).map((i, idx)=>`<div class="place-row" data-live-idx="${idx}" tabindex="0" role="button" aria-label="Show ${esc(i.displayName || 'live user')} on map"><b>${esc(i.displayName)}</b> <span class="muted">${esc(i.role || '')} &bull; ${esc(i.audience||'')}</span><br><span class="muted">${esc(i.recordedAt||'')}${i.expiresAt ? ' &bull; expires ' + esc(i.expiresAt) : ''}</span></div>`).join('') || '<span class="muted">No visible live locations.</span>';
-      (items || []).forEach(i=>{ const lat=num(i.latitude), lng=num(i.longitude); if(lat==null||lng==null) return; const m=L.circleMarker([lat,lng],{radius:8,color:'#16a34a',fillColor:'#22c55e',fillOpacity:.8,pane:'liveUsersPane',bubblingMouseEvents:false}).addTo(liveLayer).bindPopup(`<b>${esc(i.displayName||'User')}</b><br>${esc(i.role||'')}<br>${esc(i.recordedAt||'')}`); liveMarkers.set(i.userId,m); });
+      lastRealLiveItems = items;
+      const all = demoOn ? [...items, ...demoItemsCache] : items;
+      // Toast only for real users who start sharing after first load.
+      if (prevLiveIds) {
+        for (const it of items) {
+          if (!prevLiveIds.has(it.userId) && window.IIUC && IIUC.toast) IIUC.toast(`${it.displayName || 'A user'} started sharing their location.`, 'success');
+        }
+      }
+      prevLiveIds = new Set(items.map((i) => i.userId));
+      currentLiveItems = all;
+      const fmtWhen = (iso) => (window.IIUC && IIUC.relativeTime && iso) ? IIUC.relativeTime(iso) : (iso || '');
+      $('#liveList').innerHTML = all.map((i, idx)=>`<div class="place-row" data-live-idx="${idx}" tabindex="0" role="button" aria-label="Show ${esc(i.displayName || 'live user')} on map"><b>${esc(i.displayName)}</b> <span class="muted">${esc(i.role || '')} &bull; ${esc(i.audience||'')}</span><br><span class="muted">${esc(fmtWhen(i.recordedAt))}${i.expiresAt ? ' &bull; until ' + esc((window.IIUC && IIUC.humanTime) ? IIUC.humanTime(i.expiresAt) : i.expiresAt) : ''}</span></div>`).join('') || '<span class="muted">No visible live locations.</span>';
+      const seen = new Set();
+      all.forEach((i) => {
+        const lat = num(i.latitude), lng = num(i.longitude);
+        if (lat == null || lng == null) return;
+        const key = i.userId;
+        seen.add(key);
+        recordLivePosition(i, lat, lng);
+        let m = liveMarkers.get(key);
+        if (!m) {
+          m = L.circleMarker([lat, lng], { radius: 8, color: i._demo ? '#d97b5b' : '#16a34a', fillColor: i._demo ? '#e8917a' : '#22c55e', fillOpacity: .8, pane: 'liveUsersPane', bubblingMouseEvents: false }).addTo(liveLayer);
+          liveMarkers.set(key, m);
+        } else {
+          animateLiveMarker(m, [lat, lng]);
+        }
+        const popupText = `<b>${esc(i.displayName || 'User')}</b><br>${esc(i.role || '')}<br>${esc(fmtWhen(i.recordedAt))}`;
+        if (m.getPopup()) m.getPopup().setContent(popupText); else m.bindPopup(popupText);
+      });
+      liveMarkers.forEach((m, key) => { if (!seen.has(key)) { liveLayer.removeLayer(m); liveMarkers.delete(key); } });
+      liveTrails.forEach((tr, key) => { if (!seen.has(key)) { trailLayer.removeLayer(tr.line); liveTrails.delete(key); } });
+      livePosCache.forEach((v, key) => { if (!seen.has(key)) livePosCache.delete(key); });
+      liveSpeed.forEach((v, key) => { if (!seen.has(key)) liveSpeed.delete(key); });
       applyLayerToggles();
+      if (followUserId && seen.has(followUserId)) {
+        const target = all.find((i) => String(i.userId) === String(followUserId));
+        if (target) map.panTo([num(target.latitude), num(target.longitude)], { animate: true });
+      }
+      updateDetailLiveInfo();
     }
+    function demoTick() {
+      demoItemsCache = DEMO_USERS.map((u, i) => {
+        const st = demoState[i];
+        const a = u.loop[st.seg % u.loop.length];
+        const b = u.loop[(st.seg + 1) % u.loop.length];
+        const segLen = haversineMeters(a, b);
+        if (segLen > 0) {
+          st.t += (u.speedMps * 2) / segLen;
+          while (st.t >= 1) { st.t -= 1; st.seg = (st.seg + 1) % u.loop.length; }
+        }
+        const from = u.loop[st.seg % u.loop.length];
+        const to = u.loop[(st.seg + 1) % u.loop.length];
+        const lat = from[0] + (to[0] - from[0]) * st.t;
+        const lng = from[1] + (to[1] - from[1]) * st.t;
+        return { userId: u.key, displayName: u.displayName, role: 'student', audience: 'demo', latitude: lat, longitude: lng, accuracy: 12, recordedAt: new Date().toISOString(), _demo: true };
+      });
+      renderLive(lastRealLiveItems);
+    }
+    function setDemoOn(on) {
+      demoOn = !!on;
+      const btn = document.getElementById('demoSimBtn');
+      if (btn) btn.setAttribute('aria-pressed', String(demoOn));
+      if (demoTimer) { clearInterval(demoTimer); demoTimer = null; }
+      if (demoOn) {
+        demoTick();
+        demoTimer = setInterval(demoTick, 2000);
+        if (window.IIUC && IIUC.toast) IIUC.toast('Demo users are simulated for preview.', 'info');
+      } else {
+        demoItemsCache = [];
+        renderLive(lastRealLiveItems);
+      }
+    }
+    const demoSimBtnEl = document.getElementById('demoSimBtn');
+    if (demoSimBtnEl) demoSimBtnEl.addEventListener('click', () => setDemoOn(!demoOn));
 
     function toggleSelectedAudience() {
       const wrap = $('#locSelectedWrap');
@@ -1966,10 +2104,14 @@
       if (categoryEl) categoryEl.textContent = detail.category || '';
       if (descEl) { const descText = humanizeDetailDescription(detail.description || ''); descEl.textContent = descText; descEl.hidden = !descText; }
       if (flyBtn) flyBtn.disabled = !detailLatLng;
-      currentDetailPlace = { name: detail.title || detail.name || 'Place', latitude: lat, longitude: lng, category: detail.category || '' };
+      currentDetailPlace = { name: detail.title || detail.name || 'Place', latitude: lat, longitude: lng, category: detail.category || '', userId: detail.userId != null ? detail.userId : null };
+      followUserId = null;
+      const followBtn = document.getElementById('detailFollowBtn');
+      if (followBtn) { followBtn.hidden = !detail.userId; followBtn.setAttribute('aria-pressed', 'false'); }
       if (lat != null && lng != null) pushRecentPlace(currentDetailPlace);
       updateDetailDistance();
       checkInCurrentPlace();
+      updateDetailLiveInfo();
       updateDetailDirections();
       updateDetailFavBtn();
       renderDetailNearby();
@@ -1983,6 +2125,7 @@
       placeDetailEl.hidden = true;
       const visitedEl = document.getElementById('detailVisited');
       if (visitedEl) visitedEl.hidden = true;
+      followUserId = null;
       clearRoute();
       detailLatLng = null;
       if (returnFocus !== false) {
@@ -1999,6 +2142,17 @@
       detailFlyBtn.addEventListener('click', () => {
         if (!detailLatLng) return;
         map.flyTo(detailLatLng, Math.max(map.getZoom() || 16, 16));
+      });
+    }
+    const detailFollowBtn = document.getElementById('detailFollowBtn');
+    if (detailFollowBtn) {
+      detailFollowBtn.addEventListener('click', () => {
+        const uid = currentDetailPlace && currentDetailPlace.userId;
+        if (!uid) return;
+        followUserId = followUserId === uid ? null : uid;
+        detailFollowBtn.setAttribute('aria-pressed', String(!!followUserId));
+        detailFollowBtn.textContent = followUserId ? 'Following' : 'Follow';
+        if (followUserId && detailLatLng) map.panTo(detailLatLng, { animate: true });
       });
     }
     const detailDirectionsBtn = document.getElementById('detailDirections');
@@ -2146,8 +2300,8 @@
       const ll = itemLatLng(item);
       const catParts = [item.role || '', item.audience || ''].filter(Boolean);
       const descParts = [
-        item.recordedAt ? `Recorded ${item.recordedAt}` : '',
-        item.expiresAt ? `expires ${item.expiresAt}` : '',
+        item.recordedAt ? `Updated ${((window.IIUC && IIUC.relativeTime) ? IIUC.relativeTime(item.recordedAt) : item.recordedAt)}` : '',
+        item.expiresAt ? `until ${((window.IIUC && IIUC.humanTime) ? IIUC.humanTime(item.expiresAt) : item.expiresAt)}` : '',
       ].filter(Boolean);
       showPlaceDetail({
         title: item.displayName || 'Live user',
@@ -2155,6 +2309,7 @@
         description: descParts.join(' \u2022 '),
         latitude: ll ? ll[0] : null,
         longitude: ll ? ll[1] : null,
+        userId: item.userId,
       });
       if (ll) map.flyTo(ll, Math.max(map.getZoom() || 16, 16));
     });
