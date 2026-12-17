@@ -426,7 +426,8 @@
       );
     }
 
-    function onTileError() {
+    function onTileError(event) {
+      if (event && event.tile && !event.tile.dataset.retried) { event.tile.dataset.retried = '1'; event.tile.src += (event.tile.src.includes('?') ? '&' : '?') + 'retry=1'; return; }
       if (tileState.fallbackActive) return;
       tileState.failures += 1;
       updateRetryVisibility();
@@ -2159,33 +2160,40 @@
       }
       clearRoute();
       setRouteInfo('Finding route…');
-      const base = routeMode === 'walking'
-        ? 'https://routing.openstreetmap.de/routed-foot/route/v1/driving'
-        : 'https://router.project-osrm.org/route/v1/driving';
-      const url = `${base}/${origin[1]},${origin[0]};${detailLatLng[1]},${detailLatLng[0]}?overview=full&geometries=geojson`;
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 10000);
-      try {
-        const res = await fetch(url, { signal: ctrl.signal });
-        clearTimeout(timer);
-        if (!res.ok) throw new Error('route failed');
-        const body = await res.json();
-        const route = body && body.routes && body.routes[0];
-        const coords = route && route.geometry && route.geometry.coordinates;
-        if (!route || !Array.isArray(coords) || coords.length < 2) throw new Error('no route');
-        const latlngs = coords.map((c) => [Number(c[1]), Number(c[0])]).filter((c) => Number.isFinite(c[0]) && Number.isFinite(c[1]));
-        if (latlngs.length < 2) throw new Error('no route');
-        const cssVar = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();
-        routeLine = L.polyline(latlngs, { color: cssVar || '#0B6B4F', weight: 5, opacity: 0.85 }).addTo(routeLayer);
-        L.circleMarker(origin, { radius: 6, color: '#fff', weight: 2, fillColor: '#2563eb', fillOpacity: 1 }).addTo(routeLayer);
-        L.circleMarker(detailLatLng, { radius: 6, color: '#fff', weight: 2, fillColor: cssVar || '#0B6B4F', fillOpacity: 1 }).addTo(routeLayer);
-        map.fitBounds(routeLine.getBounds().pad(0.08));
-        const km = (Number(route.distance || 0) / 1000).toFixed(1);
-        setRouteInfo(`${km} km · about ${formatRouteDuration(route.duration)} ${routeMode === 'walking' ? 'on foot' : 'by car'}`);
-      } catch (_) {
-        clearTimeout(timer);
-        setRouteInfo('Route not available right now. Try again.');
+      const bases = routeMode === 'walking'
+        ? ['https://routing.openstreetmap.de/routed-foot/route/v1/driving',
+           'https://router.project-osrm.org/route/v1/foot']
+        : ['https://router.project-osrm.org/route/v1/driving',
+           'https://routing.openstreetmap.de/routed-car/route/v1/driving'];
+      let routed = false;
+      for (const base of bases) {
+        const url = `${base}/${origin[1]},${origin[0]};${detailLatLng[1]},${detailLatLng[0]}?overview=full&geometries=geojson`;
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 10000);
+        try {
+          const res = await fetch(url, { signal: ctrl.signal });
+          clearTimeout(timer);
+          if (!res.ok) throw new Error('route failed');
+          const body = await res.json();
+          const route = body && body.routes && body.routes[0];
+          const coords = route && route.geometry && route.geometry.coordinates;
+          if (!route || !Array.isArray(coords) || coords.length < 2) throw new Error('no route');
+          const latlngs = coords.map((c) => [Number(c[1]), Number(c[0])]).filter((c) => Number.isFinite(c[0]) && Number.isFinite(c[1]));
+          if (latlngs.length < 2) throw new Error('no route');
+          const cssVar = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();
+          routeLine = L.polyline(latlngs, { color: cssVar || '#0B6B4F', weight: 5, opacity: 0.85 }).addTo(routeLayer);
+          L.circleMarker(origin, { radius: 6, color: '#fff', weight: 2, fillColor: '#2563eb', fillOpacity: 1 }).addTo(routeLayer);
+          L.circleMarker(detailLatLng, { radius: 6, color: '#fff', weight: 2, fillColor: cssVar || '#0B6B4F', fillOpacity: 1 }).addTo(routeLayer);
+          map.fitBounds(routeLine.getBounds().pad(0.08));
+          const km = (Number(route.distance || 0) / 1000).toFixed(1);
+          setRouteInfo(`${km} km · about ${formatRouteDuration(route.duration)} ${routeMode === 'walking' ? 'on foot' : 'by car'}`);
+          routed = true;
+          break;
+        } catch (_) {
+          clearTimeout(timer);
+        }
       }
+      if (!routed) setRouteInfo('Route not available right now. Try again.');
     }
     function setRouteMode(mode) {
       routeMode = mode;

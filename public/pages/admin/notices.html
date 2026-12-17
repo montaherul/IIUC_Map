@@ -62,6 +62,71 @@
   <script>
     const msg = $('#msg');
     function show(t, cls='status'){ msg.textContent=t; msg.className=cls; }
+    function editNoticeDialog(notice){
+      return new Promise((resolve)=>{
+        const previouslyFocused = document.activeElement;
+        const backdrop = document.createElement('div');
+        backdrop.className = 'modal-backdrop';
+        const dialog = document.createElement('div');
+        dialog.className = 'confirm-dialog';
+        dialog.setAttribute('role', 'dialog');
+        dialog.setAttribute('aria-modal', 'true');
+        dialog.setAttribute('aria-label', 'Edit notice');
+        const p = document.createElement('p');
+        p.textContent = 'Edit notice';
+        const form = document.createElement('form');
+        const titleLabel = document.createElement('label');
+        titleLabel.textContent = 'Title';
+        titleLabel.style.cssText = 'display:block;margin-bottom:12px';
+        const titleInput = document.createElement('input');
+        titleInput.type = 'text';
+        titleInput.name = 'title';
+        titleInput.value = notice.title || '';
+        titleInput.required = true;
+        titleInput.style.cssText = 'width:100%;box-sizing:border-box;margin-top:6px';
+        titleLabel.appendChild(titleInput);
+        const bodyLabel = document.createElement('label');
+        bodyLabel.textContent = 'Body';
+        bodyLabel.style.cssText = 'display:block;margin-bottom:12px';
+        const bodyInput = document.createElement('textarea');
+        bodyInput.name = 'body';
+        bodyInput.value = notice.body || '';
+        bodyInput.rows = 4;
+        bodyInput.required = true;
+        bodyInput.style.cssText = 'width:100%;box-sizing:border-box;margin-top:6px';
+        bodyLabel.appendChild(bodyInput);
+        const actions = document.createElement('div');
+        actions.className = 'confirm-actions';
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'button';
+        cancelBtn.textContent = 'Cancel';
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'submit';
+        saveBtn.className = 'primary';
+        saveBtn.textContent = 'Save';
+        actions.append(cancelBtn, saveBtn);
+        form.append(titleLabel, bodyLabel, actions);
+        dialog.append(p, form);
+        backdrop.appendChild(dialog);
+        let settled = false;
+        const settle = (value)=>{
+          if (settled) return;
+          settled = true;
+          document.removeEventListener('keydown', onKeydown, true);
+          backdrop.remove();
+          if (previouslyFocused && previouslyFocused !== document.body && typeof previouslyFocused.focus === 'function') previouslyFocused.focus();
+          resolve(value);
+        };
+        const onKeydown = (e)=>{ if (e.key === 'Escape'){ e.preventDefault(); settle(null); } };
+        cancelBtn.addEventListener('click', ()=>settle(null));
+        form.addEventListener('submit', (e)=>{ e.preventDefault(); settle({ title: titleInput.value, body: bodyInput.value }); });
+        backdrop.addEventListener('click', (e)=>{ if (e.target === backdrop) settle(null); });
+        document.addEventListener('keydown', onKeydown, true);
+        document.body.appendChild(backdrop);
+        titleInput.focus();
+      });
+    }
     let notices = [];
     async function init(){
       try { const shell = await IIUC.renderShell({ requireAuth: true, roles: ['admin'] }); if (shell?.redirected || shell?.denied) return; } catch (_) {}
@@ -114,19 +179,15 @@
         };
       });
       document.querySelectorAll('[data-edit]').forEach(btn=>{
-        btn.onclick = ()=>{
+        btn.onclick = async ()=>{
           const n = notices.find(x=>String(x.id) === String(btn.dataset.edit));
           if (!n) return;
-          const title = prompt('Notice title', n.title || '');
-          if (title === null) return;
-          const body = prompt('Notice body', n.body || '');
-          if (body === null) return;
-          (async ()=>{
-            try{
-              await api(`/api/v1/admin/notices/${n.id}`,{method:'PATCH',body:JSON.stringify({title,body})});
-              await loadNotices(); show('Notice updated.','status ok'); IIUC.toast('Notice updated.', 'success');
-            } catch(e){ show(e.message,'status error'); }
-          })();
+          const vals = await editNoticeDialog(n);
+          if (vals === null) return;
+          try{
+            await api(`/api/v1/admin/notices/${n.id}`,{method:'PATCH',body:JSON.stringify({title: vals.title, body: vals.body})});
+            await loadNotices(); show('Notice updated.','status ok'); IIUC.toast('Notice updated.', 'success');
+          } catch(e){ show(e.message,'status error'); }
         };
       });
       document.querySelectorAll('[data-del]').forEach(btn=>{

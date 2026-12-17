@@ -21,6 +21,19 @@
     if (s.length > 45 && s.indexOf(',') >= 0) {
       s = s.slice(0, s.indexOf(',')).trim();
     }
+    if (s.length > 45) {
+      var parenIdx = s.indexOf(' (');
+      if (parenIdx >= 20) {
+        s = s.slice(0, parenIdx).trim();
+      }
+    }
+    if (s.length > 45) {
+      // Last resort: cap at a word boundary within 45 chars (no mid-word cuts).
+      var cut = s.slice(0, 45);
+      var lastSpace = cut.lastIndexOf(' ');
+      if (lastSpace >= 20) cut = cut.slice(0, lastSpace);
+      s = cut.trim();
+    }
     return s;
   }
 
