@@ -44,6 +44,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0005_approval_selected_audience",
         include_str!("../../src/db/migrations/0005_approval_selected_audience.sql"),
     ),
+    (
+        "0006_notices",
+        include_str!("../../src/db/migrations/0006_notices.sql"),
+    ),
 ];
 
 /// Committed OpenStreetMap extract used by `scripts/seed-iiuc-campus.js`.

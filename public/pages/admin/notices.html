@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="iiuc-api-base" content="" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Admin · Notices - IIUC Live Campus Map</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230B6B4F'/%3E%3Ctext x='16' y='21' font-size='12' font-family='Arial,sans-serif' font-weight='bold' fill='white' text-anchor='middle'%3EII%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  
+<script>(function(){try{document.documentElement.classList.add('shell-loading');setTimeout(function(){document.documentElement.classList.remove('shell-loading')},2500);var t=localStorage.getItem('iiuc-theme');if(t!=='light'&&t!=='dark'&&t!=='system')t='system';var e=t==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;document.documentElement.dataset.theme=e;document.documentElement.style.colorScheme=e;}catch(_){document.documentElement.dataset.theme='dark';}})();</script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../css/app.css" />
+  <link rel="stylesheet" href="../../css/atlas.css" />
+</head>
+<body class="admin-page">
+  <div class="app-shell">
+    <header class="admin-header">
+      <h1>Admin &middot; Notices</h1>
+      <div class="admin-session" id="session" hidden>checking&hellip;</div>
+      <div class="admin-actions">
+        <nav id="app-nav" class="app-nav" aria-label="Primary"><a href="/">View site</a><a href="/admin/dashboard">Dashboard</a><a href="/map">Map</a><a href="/map3d">3D Map</a></nav><button id="logout">Logout</button>
+      </div>
+    </header>
+    <div class="app-body">
+      <aside class="admin-sidebar" data-shell-sidebar>
+        <nav class="side-nav" id="side-nav">
+          <a href="/admin/dashboard">Dashboard</a>
+          <a href="/admin/users">Users</a>
+          <a href="/admin/notices" aria-current="page">Notices</a>
+          <a href="/admin/campus">Campus</a>
+          <a href="/admin/markers">Markers</a>
+          <a href="/admin/categories">Categories</a>
+          <a href="/admin/locations">Locations</a>
+          <a href="/admin/logs">Logs</a>
+          <a href="/admin/settings">Settings</a>
+          <a href="/admin/system-health">System health</a>
+        </nav>
+        <p class="muted"><a href="/">View site</a></p>
+      </aside>
+      <main class="admin-main">
+        <p id="msg" class="status"></p>
+        <p class="muted">Notices appear on every student's home page. Turn one off to hide it without deleting.</p>
+        <div class="card">
+          <h3 style="margin-top:0">Create notice</h3>
+          <form id="createForm" class="form-grid">
+            <label>Title<input name="title" required /></label>
+            <label>Body<textarea name="body" required rows="4"></textarea></label>
+            <div style="align-self:end"><button class="primary" type="submit">Create</button></div>
+          </form>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0">Notices</h3>
+          <div id="noticesList" class="list"><span class="muted">Loading…</span></div>
+        </div>
+      </main>
+    </div>
+    <footer class="admin-footer">IIUC Live Campus Map &middot; Admin</footer>
+  </div>
+  <script src="../../js/config.js"></script><script src="../../js/app.js"></script>
+  <script>
+    const msg = $('#msg');
+    function show(t, cls='status'){ msg.textContent=t; msg.className=cls; }
+    let notices = [];
+    async function init(){
+      try { const shell = await IIUC.renderShell({ requireAuth: true, roles: ['admin'] }); if (shell?.redirected || shell?.denied) return; } catch (_) {}
+      try{
+        const me = await api('/api/v1/auth/me');
+        $('#session').textContent = `${me.data.user.display_name || me.data.user.email} (${me.data.user.role})`;
+        if (me.data.user.role !== 'admin'){ show('Admin role required.','status error'); return; }
+      } catch(e){ location.href='/login?next=/admin/notices'; return; }
+      await loadNotices();
+    }
+    async function loadNotices(){
+      try{
+        const d = await api('/api/v1/admin/notices');
+        const items = (d.data && d.data.items) || (Array.isArray(d.data) ? d.data : []);
+        notices = items;
+        renderNotices();
+      } catch(e){
+        show(e.message || 'Could not load notices.', 'status error');
+        $('#noticesList').innerHTML = '<span class="muted">No notices available.</span>';
+      }
+    }
+    function renderNotices(){
+      $('#noticesList').innerHTML = notices.map(n=>{
+        const active = !!n.is_active;
+        const when = IIUC.relativeTime(n.created_at) || n.created_at || '';
+        const title = IIUC.humanTime(n.created_at) || n.created_at || '';
+        return `<div style="padding:8px 0;border-bottom:1px solid var(--line)">
+          <div class="row" style="justify-content:space-between;align-items:start">
+            <div>
+              <b>${esc(n.title)}</b> <span class="badge ${active?'ok':'err'}">${active?'Active':'Inactive'}</span>
+              <div style="white-space:pre-line">${esc(n.body || '')}</div>
+              <span class="muted" style="font-size:12px" title="${esc(title)}">${esc(when)}</span>
+            </div>
+            <div class="row">
+              <button type="button" class="secondary" data-toggle="${esc(n.id)}">${active?'Turn off':'Turn on'}</button>
+              <button type="button" data-edit="${esc(n.id)}">Edit</button>
+              <button type="button" class="danger" data-del="${esc(n.id)}">Delete</button>
+            </div>
+          </div>
+        </div>`;
+      }).join('') || '<span class="muted">No notices yet.</span>';
+      document.querySelectorAll('[data-toggle]').forEach(btn=>{
+        btn.onclick = async ()=>{
+          const n = notices.find(x=>String(x.id) === String(btn.dataset.toggle));
+          if (!n) return;
+          try{
+            await api(`/api/v1/admin/notices/${n.id}`,{method:'PATCH',body:JSON.stringify({isActive:!n.is_active})});
+            await loadNotices(); show('Notice updated.','status ok'); IIUC.toast('Notice updated.', 'success');
+          } catch(e){ show(e.message,'status error'); }
+        };
+      });
+      document.querySelectorAll('[data-edit]').forEach(btn=>{
+        btn.onclick = ()=>{
+          const n = notices.find(x=>String(x.id) === String(btn.dataset.edit));
+          if (!n) return;
+          const title = prompt('Notice title', n.title || '');
+          if (title === null) return;
+          const body = prompt('Notice body', n.body || '');
+          if (body === null) return;
+          (async ()=>{
+            try{
+              await api(`/api/v1/admin/notices/${n.id}`,{method:'PATCH',body:JSON.stringify({title,body})});
+              await loadNotices(); show('Notice updated.','status ok'); IIUC.toast('Notice updated.', 'success');
+            } catch(e){ show(e.message,'status error'); }
+          })();
+        };
+      });
+      document.querySelectorAll('[data-del]').forEach(btn=>{
+        btn.onclick = async ()=>{
+          const n = notices.find(x=>String(x.id) === String(btn.dataset.del));
+          if (!n) return;
+          if (!(await IIUC.confirmAction(`Delete ${n.title || 'this notice'}? This cannot be undone.`, 'Delete'))) return;
+          try{
+            await api(`/api/v1/admin/notices/${n.id}`,{method:'DELETE'});
+            await loadNotices(); show('Notice deleted.','status ok'); IIUC.toast('Notice deleted.', 'success');
+          } catch(e){ show(e.message,'status error'); }
+        };
+      });
+    }
+    $('#createForm').onsubmit = async (e)=>{
+      e.preventDefault();
+      try{
+        const fd = new FormData(e.target);
+        await api('/api/v1/admin/notices',{method:'POST',body:JSON.stringify({title: fd.get('title'), body: fd.get('body')})});
+        e.target.reset(); await loadNotices(); show('Notice created.','status ok'); IIUC.toast('Notice created.', 'success');
+      } catch(err){ show(err.message,'status error'); }
+    };
+    $('#logout').onclick = async ()=>{ try{ await api('/api/v1/auth/logout',{method:'POST'}); location.href=(window.IIUC&&IIUC.appUrl?IIUC.appUrl('/login'):'/login'); } catch(e){ show(e.message,'status error'); } };
+    init();
+  </script>
+</body>
+</html>

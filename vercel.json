@@ -23,7 +23,8 @@
     { "source": "/admin/locations", "destination": "/pages/admin/locations.html" },
     { "source": "/admin/logs", "destination": "/pages/admin/logs.html" },
     { "source": "/admin/settings", "destination": "/pages/admin/settings.html" },
-    { "source": "/admin/system-health", "destination": "/pages/admin/system-health.html" }
+    { "source": "/admin/system-health", "destination": "/pages/admin/system-health.html" },
+    { "source": "/admin/notices", "destination": "/pages/admin/notices.html" }
   ],
   "headers": [
     {

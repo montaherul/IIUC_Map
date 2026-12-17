@@ -22,6 +22,7 @@ const locationRoutes = require('./modules/locations/routes');
 const adminRoutes = require('./modules/admin/routes');
 const auditRoutes = require('./modules/audit/routes');
 const mapRoutes = require('./modules/map/routes');
+const { router: noticesRoutes, adminRouter: noticesAdminRoutes } = require('./modules/notices/routes');
 const locationService = require('./modules/locations/service');
 const { emitLocationRemoved } = require('./modules/locations/delivery');
 const { registerSockets } = require('./sockets');
@@ -122,6 +123,8 @@ function createServerApp({ sessionStore } = {}) {
   app.use('/api/v1/admin', adminRoutes);
   app.use('/api/v1/audit', auditRoutes);
   app.use('/api/v1/map', mapRoutes);
+  app.use('/api/v1/notices', noticesRoutes);
+  app.use('/api/v1/admin/notices', noticesAdminRoutes);
 
   // Page routes are registered below BEFORE the static mount so that
   // explicit clean routes (notably `/`) are not shadowed by files in
@@ -152,7 +155,7 @@ function createServerApp({ sessionStore } = {}) {
   app.get('/live-location', (_req, res) => res.sendFile(path.join(config.root, 'public', 'pages', 'live-location.html')));
   app.get('/profile', (_req, res) => res.sendFile(path.join(config.root, 'public', 'pages', 'profile.html')));
   app.get('/settings', (_req, res) => res.sendFile(path.join(config.root, 'public', 'pages', 'settings.html')));
-  const adminPages = ['dashboard', 'users', 'campus', 'markers', 'categories', 'locations', 'logs', 'settings', 'system-health'];
+  const adminPages = ['dashboard', 'users', 'campus', 'markers', 'categories', 'locations', 'logs', 'settings', 'system-health', 'notices'];
   adminPages.forEach((page) => {
     app.get(`/admin/${page}`, pageRequireAdmin, (_req, res) => {
       res.sendFile(path.join(config.root, 'public', 'pages', 'admin', `${page}.html`));

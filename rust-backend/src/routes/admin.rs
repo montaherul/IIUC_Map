@@ -54,6 +54,8 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/settings", get(list_settings))
         .route("/settings/{key}", get(get_setting).put(put_setting))
         .route("/system-health", get(system_health))
+        .route("/notices", get(list_notices).post(create_notice))
+        .route("/notices/{id}", patch(update_notice).delete(delete_notice))
         .with_state(state)
 }
 
@@ -1280,6 +1282,99 @@ async fn put_setting(
     let result = set_setting_value(&state.db, &k, &stored, actor.id).await?;
     audit::write(&state.db, Some(actor.id), "setting.update", Some("setting"), Some(&k), None).await.map_err(audit_err)?;
     Ok(ok(json!({"setting": {"key": k, "value": result}})))
+}
+
+// --- Notices (admin) ---
+fn notice_row(r: &sqlx::sqlite::SqliteRow) -> Value {
+    json!({
+        "id": r.try_get::<i64,_>("id").ok(),
+        "title": r.try_get::<String,_>("title").ok(),
+        "body": r.try_get::<String,_>("body").ok(),
+        "is_active": r.try_get::<i64,_>("is_active").unwrap_or(0),
+        "created_at": r.try_get::<Option<String>,_>("created_at").ok().flatten(),
+        "updated_at": r.try_get::<Option<String>,_>("updated_at").ok().flatten(),
+    })
+}
+
+async fn get_notice(db: &SqlitePool, id: i64) -> ApiResult<Option<Value>> {
+    let row = sqlx::query("SELECT id, title, body, is_active, created_at, updated_at FROM notices WHERE id=?")
+        .bind(id).fetch_optional(db).await.map_err(db_err)?;
+    Ok(row.map(|r| notice_row(&r)))
+}
+
+async fn list_notices(
+    State(state): State<Arc<AppState>>,
+    ext: Extensions,
+) -> ApiResult<Json<Value>> {
+    let _ = admin(&ext)?;
+    let rows = sqlx::query("SELECT id, title, body, is_active, created_at, updated_at FROM notices ORDER BY created_at DESC, id DESC")
+        .fetch_all(&state.db).await.map_err(db_err)?;
+    let items: Vec<Value> = rows.iter().map(notice_row).collect();
+    Ok(ok(json!({"items": items})))
+}
+
+async fn create_notice(
+    State(state): State<Arc<AppState>>,
+    ext: Extensions,
+    Json(body): Json<Value>,
+) -> ApiResult<Json<Value>> {
+    let actor = admin(&ext)?;
+    let title = validation::as_string(body.get("title").unwrap_or(&Value::Null), "title", true, Some(LIMITS.title))?
+        .ok_or_else(|| ApiError::validation("title is required"))?;
+    let notice_body = validation::as_string(body.get("body").unwrap_or(&Value::Null), "body", true, Some(LIMITS.description))?
+        .ok_or_else(|| ApiError::validation("body is required"))?;
+    let now = now_iso();
+    let id = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO notices(title, body, is_active, created_by, created_at, updated_at) VALUES (?, ?, 1, ?, ?, ?) RETURNING id"
+    )
+    .bind(&title).bind(&notice_body).bind(actor.id).bind(&now).bind(&now)
+    .fetch_one(&state.db).await.map_err(db_err)?;
+    audit::write(&state.db, Some(actor.id), "notice.create", Some("notice"), Some(&id.to_string()), Some(json!({"title": title}))).await.map_err(audit_err)?;
+    let item = get_notice(&state.db, id).await?.ok_or_else(|| ApiError::internal("Notice not found"))?;
+    Ok(ok(json!({"item": item})))
+}
+
+async fn update_notice(
+    State(state): State<Arc<AppState>>,
+    ext: Extensions,
+    Path(id): Path<String>,
+    Json(body): Json<Value>,
+) -> ApiResult<Json<Value>> {
+    let actor = admin(&ext)?;
+    let nid = parse_id(&id, "id")?;
+    let current = get_notice(&state.db, nid).await?;
+    let Some(current) = current else { return Err(ApiError::not_found("Notice not found")); };
+    let title = if body.get("title").is_some() {
+        validation::as_string(body.get("title").unwrap_or(&Value::Null), "title", true, Some(LIMITS.title))?.ok_or_else(|| ApiError::validation("title is required"))?
+    } else { current.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string() };
+    let notice_body = if body.get("body").is_some() {
+        validation::as_string(body.get("body").unwrap_or(&Value::Null), "body", true, Some(LIMITS.description))?.ok_or_else(|| ApiError::validation("body is required"))?
+    } else { current.get("body").and_then(|v| v.as_str()).unwrap_or("").to_string() };
+    let current_active = current.get("is_active").and_then(|v| v.as_i64()).unwrap_or(1) != 0;
+    let is_active = if body.get("isActive").is_some() || body.get("is_active").is_some() {
+        validation::validate_bool(body.get("isActive").or(body.get("is_active")).unwrap_or(&Value::Null), "isActive", Some(current_active))?.unwrap_or(current_active)
+    } else { current_active };
+    let now = now_iso();
+    sqlx::query("UPDATE notices SET title=?, body=?, is_active=?, updated_at=? WHERE id=?")
+        .bind(&title).bind(&notice_body).bind(if is_active {1i64} else {0i64}).bind(&now).bind(nid)
+        .execute(&state.db).await.map_err(db_err)?;
+    audit::write(&state.db, Some(actor.id), "notice.update", Some("notice"), Some(&nid.to_string()), Some(json!({"title": title}))).await.map_err(audit_err)?;
+    let item = get_notice(&state.db, nid).await?.ok_or_else(|| ApiError::internal("Notice not found"))?;
+    Ok(ok(json!({"item": item})))
+}
+
+async fn delete_notice(
+    State(state): State<Arc<AppState>>,
+    ext: Extensions,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Value>> {
+    let actor = admin(&ext)?;
+    let nid = parse_id(&id, "id")?;
+    let current = get_notice(&state.db, nid).await?;
+    let Some(current) = current else { return Err(ApiError::not_found("Notice not found")); };
+    sqlx::query("DELETE FROM notices WHERE id=?").bind(nid).execute(&state.db).await.map_err(db_err)?;
+    audit::write(&state.db, Some(actor.id), "notice.delete", Some("notice"), Some(&nid.to_string()), Some(json!({"title": current.get("title").and_then(|v| v.as_str())}))).await.map_err(audit_err)?;
+    Ok(ok(json!({"deleted": true})))
 }
 
 // --- System health ---

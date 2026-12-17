@@ -50,6 +50,7 @@
             <label class="row"><input type="checkbox" id="hideTestAccounts" /> Hide test accounts</label>
             <button class="primary" type="submit">Filter</button>
             <button type="button" id="fClear">Clear</button>
+            <button type="button" id="exportUsersCsv" class="button secondary" title="Exports the current page">Export CSV</button>
           </form>
           <div class="row" style="margin-top:8px;gap:8px">
             <button id="fPrev" disabled>Prev</button>
@@ -216,6 +217,26 @@
         };
       });
     }
+    function csvCell(v){
+      const s = v == null ? '' : String(v);
+      return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }
+    function downloadCsv(filename, rows){
+      const csv = rows.map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+    }
+    $('#exportUsersCsv').onclick = ()=>{
+      const items = (lastBody && lastBody.items) || [];
+      const rows = [['email','display_name','role','is_active','approval_status','created_at'],
+        ...items.map(u => [u.email, u.display_name, u.role, u.is_active, u.approval_status, u.created_at])];
+      downloadCsv('users.csv', rows);
+      IIUC.toast('Users exported.', 'success');
+    };
     $('#createForm').onsubmit = async (e)=>{
       e.preventDefault();
       try{

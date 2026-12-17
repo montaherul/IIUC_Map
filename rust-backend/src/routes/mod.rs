@@ -9,6 +9,7 @@ pub mod health;
 pub mod locations;
 pub mod map;
 pub mod markers;
+pub mod notices;
 pub mod pages;
 pub mod public_config;
 
@@ -31,6 +32,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .nest("/api/v1/categories", categories::router(state.clone()))
         .nest("/api/v1/markers", markers::router(state.clone()))
         .nest("/api/v1/location", locations::router(state.clone()))
+        .nest("/api/v1/notices", notices::router(state.clone()))
         .nest("/api/v1/admin", admin::router(state.clone()))
         .nest("/api/v1/audit", audit::router(state.clone()))
         .nest("/api/v1/map", map::router(state.clone()))

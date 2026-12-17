@@ -110,10 +110,15 @@
             <button type="button" class="map-chip" data-student-cat="Food &amp; shops" aria-pressed="false">Food &amp; shops</button>
             <button type="button" class="map-chip" data-student-cat="Halls &amp; residence" aria-pressed="false">Halls &amp; residence</button>
           </div>
+          <div id="measureInfo" class="measure-info" hidden>
+            <span id="measureTotal">0 m</span>
+            <button id="measureClearBtn" class="secondary" type="button">Clear</button>
+          </div>
           <div class="map-floating-controls" aria-label="Map tools">
             <button id="placesBtn" class="secondary" type="button" aria-expanded="false" aria-controls="mapPanel">Places</button>
             <button id="shareToggleBtn" class="secondary" type="button" aria-expanded="false" aria-controls="sharingSheet">Share location <span id="locStateBadge" class="badge warn badge--dot" aria-hidden="true"></span></button>
             <button id="addMarkerBtn" class="secondary" type="button" aria-expanded="false" aria-controls="markerFormWrap" aria-pressed="false">Add marker</button>
+            <button id="measureBtn" class="secondary" type="button" aria-pressed="false">Measure</button>
           </div>
           <section id="sharingSheet" class="sharing-sheet live-sharing-bar" aria-label="Location sharing" hidden>
             <div class="sharing-sheet-head">
@@ -160,12 +165,14 @@
             <p id="detailCategory" class="muted"></p>
             <p id="detailDesc"></p>
             <p id="detailDistance" class="muted" hidden></p>
+            <p id="detailVisited" class="muted" hidden><span class="badge ok">Visited</span></p>
             <button id="detailFlyBtn" class="primary" type="button">Show on map</button>
             <div class="place-detail-actions">
               <button id="detailDirections" class="button secondary" type="button">Directions</button>
               <button id="routeModeCar" class="button secondary route-mode-btn" type="button" aria-pressed="true">Car</button>
               <button id="routeModeWalk" class="button secondary route-mode-btn" type="button" aria-pressed="false">Walk</button>
               <button id="detailFavBtn" class="button secondary" type="button" aria-pressed="false">Save place</button>
+              <button id="detailCopyLink" class="button secondary" type="button">Copy link</button>
             </div>
             <p id="detailRouteInfo" class="muted" hidden></p>
             <div id="detailNearbyWrap" hidden>
@@ -965,6 +972,7 @@
     $('#fitCampus').addEventListener('click', () => fitCampus({ animate: true }));
 
     map.on('click', (e) => {
+      if (measureMode) return; // Measure mode takes precedence over coordinate picking.
       const latEl = document.querySelector('[name=latitude]');
       const lngEl = document.querySelector('[name=longitude]');
       if (latEl) latEl.value = e.latlng.lat.toFixed(6);
@@ -1438,6 +1446,7 @@
 
       await Promise.allSettled([categoriesPromise]);
       await loadAll().catch(e=>show(e.message,'status error'));
+      try { openPlaceFromUrl(); } catch (_) { /* a bad ?place= must never break load */ }
 
       if (!me) return;
       try {
@@ -1478,6 +1487,10 @@
     let currentLiveItems = [];
     let detailLatLng = null;
     let addMarkerMode = false;
+    let measureMode = false;
+    let measurePoints = [];
+    let measureLine = null;
+    const measureLayer = L.layerGroup().addTo(map);
 
     const placesBtn = document.getElementById('placesBtn');
     const panelCloseBtn = document.getElementById('panelCloseBtn');
@@ -1633,17 +1646,64 @@
     function formatDistance(meters) {
       return meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(1)} km`;
     }
+    // --- Visited check-in: recorded when the user's GPS is within 75 m of the
+    // open place; the dashboard reads the same iiuc.visitedPlaces storage. ---
+    const VISITED_PLACES_KEY = 'iiuc.visitedPlaces';
+    function getVisitedPlaces() {
+      try {
+        const raw = localStorage.getItem(VISITED_PLACES_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        return parsed
+          .filter((p) => p && typeof p === 'object' && p.name != null && num(p.latitude) != null && num(p.longitude) != null)
+          .map((p) => ({ name: String(p.name), latitude: Number(p.latitude), longitude: Number(p.longitude), category: p.category ? String(p.category) : '', at: p.at ? String(p.at) : '' }));
+      } catch (_) { return []; }
+    }
+    function writeVisitedPlaces(list) {
+      try { localStorage.setItem(VISITED_PLACES_KEY, JSON.stringify(list || [])); } catch (_) { /* storage unavailable */ }
+    }
+    function isVisitedPlace(place) {
+      if (!place || num(place.latitude) == null || num(place.longitude) == null) return false;
+      const candidate = { name: String(place.name || ''), latitude: Number(place.latitude), longitude: Number(place.longitude) };
+      return getVisitedPlaces().some((p) => (typeof sameStoredPlace === 'function' ? sameStoredPlace(p, candidate) : (p.name === candidate.name && p.latitude === candidate.latitude && p.longitude === candidate.longitude)));
+    }
+    function updateDetailVisited() {
+      const el = document.getElementById('detailVisited');
+      if (!el) return;
+      el.hidden = !(currentDetailPlace && isVisitedPlace(currentDetailPlace));
+    }
+    let visitedGpsRequested = false;
+    function checkInCurrentPlace() {
+      try {
+        if (detailLatLng && !lastGps && !visitedGpsRequested && typeof getOriginPosition === 'function') {
+          visitedGpsRequested = true;
+          getOriginPosition().then((pos) => { lastGps = pos; if (typeof updateDetailDistance === 'function') updateDetailDistance(); }).catch(() => {});
+          return;
+        }
+        if (detailLatLng && lastGps && currentDetailPlace && haversineMeters(lastGps, detailLatLng) <= 75) {
+          if (!isVisitedPlace(currentDetailPlace)) {
+            const visited = getVisitedPlaces();
+            visited.push({ name: String(currentDetailPlace.name || 'Place'), latitude: Number(detailLatLng[0]), longitude: Number(detailLatLng[1]), category: currentDetailPlace.category ? String(currentDetailPlace.category) : '', at: new Date().toISOString() });
+            writeVisitedPlaces(visited);
+          }
+        }
+      } catch (_) { /* check-in must never break the detail view */ }
+      if (typeof updateDetailVisited === 'function') updateDetailVisited();
+    }
     function updateDetailDistance() {
       const el = document.getElementById('detailDistance');
       if (!el) return;
       if (!lastGps || !detailLatLng) {
         el.hidden = true; el.textContent = '';
+        checkInCurrentPlace();
         updateDetailDirections();
         renderDetailNearby();
         return;
       }
       el.textContent = `${formatDistance(haversineMeters(lastGps, detailLatLng))} away`;
       el.hidden = false;
+      checkInCurrentPlace();
       updateDetailDirections();
       renderDetailNearby();
     }
@@ -1909,6 +1969,7 @@
       currentDetailPlace = { name: detail.title || detail.name || 'Place', latitude: lat, longitude: lng, category: detail.category || '' };
       if (lat != null && lng != null) pushRecentPlace(currentDetailPlace);
       updateDetailDistance();
+      checkInCurrentPlace();
       updateDetailDirections();
       updateDetailFavBtn();
       renderDetailNearby();
@@ -1920,6 +1981,8 @@
     function hidePlaceDetail(returnFocus) {
       if (!placeDetailEl || placeDetailEl.hidden) return;
       placeDetailEl.hidden = true;
+      const visitedEl = document.getElementById('detailVisited');
+      if (visitedEl) visitedEl.hidden = true;
       clearRoute();
       detailLatLng = null;
       if (returnFocus !== false) {
@@ -1958,6 +2021,87 @@
         updateDetailFavBtn();
         renderFavRecent();
       });
+    }
+
+    // --- Shareable place link (?place=<cleaned name>) ---
+    function buildPlaceLink(name) {
+      const cleanPath = String(location.pathname || '/').split('?')[0].split('#')[0];
+      return `${location.origin}${cleanPath}?place=${encodeURIComponent(name)}`;
+    }
+    let detailCopyLinkTimer = null;
+    function showCopyLinkFeedback(btn) {
+      try { if (window.IIUC && typeof IIUC.toast === 'function') IIUC.toast('Link copied.', 'success'); } catch (_) { /* toast is best-effort */ }
+      if (!btn) return;
+      if (detailCopyLinkTimer) clearTimeout(detailCopyLinkTimer);
+      btn.textContent = 'Copied';
+      detailCopyLinkTimer = setTimeout(() => { btn.textContent = 'Copy link'; detailCopyLinkTimer = null; }, 1500);
+    }
+    function copyTextWithFallback(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+      ta.remove();
+      return ok;
+    }
+    const detailCopyLinkBtn = document.getElementById('detailCopyLink');
+    if (detailCopyLinkBtn) {
+      detailCopyLinkBtn.addEventListener('click', async () => {
+        if (!currentDetailPlace || !currentDetailPlace.name) return;
+        const url = buildPlaceLink(currentDetailPlace.name);
+        let copied = false;
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            await navigator.clipboard.writeText(url);
+            copied = true;
+          }
+        } catch (_) { copied = false; }
+        if (!copied) {
+          try { copied = copyTextWithFallback(url); } catch (_) { copied = false; }
+        }
+        if (copied) showCopyLinkFeedback(detailCopyLinkBtn);
+        else setRouteInfo(url);
+      });
+    }
+    function openPlaceFromUrl() {
+      try {
+        const param = new URLSearchParams(location.search).get('place');
+        if (!param || !String(param).trim()) return;
+        const rawParam = String(param).trim().toLowerCase();
+        function cleanForCompare(value) {
+          try {
+            if (window.IIUCPlaces && typeof IIUCPlaces.cleanName === 'function') return String(IIUCPlaces.cleanName(value || '')).trim().toLowerCase();
+          } catch (_) { /* fall through to the raw comparison */ }
+          return String(value || '').trim().toLowerCase();
+        }
+        const cleanedParam = cleanForCompare(param);
+        const match = (campusDirectoryItems || []).find((item) => {
+          if (!item) return false;
+          const names = [item._displayName, item.name, item.title];
+          if (names.some((n) => n && cleanForCompare(n) === cleanedParam)) return true;
+          return names.some((n) => String(n || '').trim().toLowerCase() === rawParam);
+        });
+        const ll = match ? itemLatLng(match) : null;
+        if (!match || !ll) {
+          show("That place wasn't found on this map.", 'status');
+          return;
+        }
+        const name = match._displayName || match.name || match.title || 'Place';
+        try { map.flyTo(ll, 16); } catch (_) { /* showPlaceDetail still opens below */ }
+        showPlaceDetail({
+          title: name,
+          name,
+          category: match._studentCategory || match.category_name || match.category || '',
+          description: match.description || '',
+          latitude: ll[0],
+          longitude: ll[1],
+        });
+      } catch (_) { /* a bad ?place= must never break normal load */ }
     }
 
     // List row activation (delegated click + Enter/Space)
@@ -2060,6 +2204,7 @@
 
     // Add-marker mode
     function setAddMarkerMode(on) {
+      if (on && measureMode) setMeasureMode(false);
       addMarkerMode = on;
       [mapWrapEl, document.getElementById('map')].forEach((el) => {
         if (el) el.classList.toggle('adding-marker', on);
@@ -2075,6 +2220,7 @@
     }
     if (addMarkerBtn) addMarkerBtn.addEventListener('click', () => setAddMarkerMode(!addMarkerMode));
     map.on('click', (e) => {
+      if (measureMode) return;
       if (!addMarkerMode) return;
       const latEl = document.querySelector('#markerForm [name=latitude]');
       const lngEl = document.querySelector('#markerForm [name=longitude]');
@@ -2089,9 +2235,75 @@
       if (titleInput) titleInput.focus();
     });
 
-    // Esc closes detail first, then sharing sheet, then panel
+    // Measure distance tool
+    const measureBtnEl = document.getElementById('measureBtn');
+    const measureInfoEl = document.getElementById('measureInfo');
+    const measureTotalEl = document.getElementById('measureTotal');
+    const measureClearBtnEl = document.getElementById('measureClearBtn');
+    function measureTotalMeters() {
+      let total = 0;
+      for (let i = 1; i < measurePoints.length; i += 1) total += haversineMeters(measurePoints[i - 1], measurePoints[i]);
+      return total;
+    }
+    function updateMeasureInfo() {
+      if (!measureInfoEl) return;
+      if (!measurePoints.length) {
+        measureInfoEl.hidden = true;
+        if (measureClearBtnEl) measureClearBtnEl.hidden = true;
+        return;
+      }
+      measureInfoEl.hidden = false;
+      if (measureTotalEl) measureTotalEl.textContent = formatDistance(measureTotalMeters());
+      if (measureClearBtnEl) measureClearBtnEl.hidden = false;
+    }
+    function renderMeasure() {
+      measureLayer.clearLayers();
+      measureLine = null;
+      const cssVar = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();
+      const primary = cssVar || '#0B6B4F';
+      measurePoints.forEach((ll) => {
+        L.circleMarker(ll, { radius: 5, color: '#ffffff', weight: 2, fillColor: primary, fillOpacity: 1, pane: 'userMarkersPane', bubblingMouseEvents: false }).addTo(measureLayer);
+      });
+      if (measurePoints.length >= 2) {
+        measureLine = L.polyline(measurePoints, { color: primary, weight: 3, opacity: 0.9 }).addTo(measureLayer);
+      }
+      updateMeasureInfo();
+    }
+    function clearMeasurePoints() {
+      measurePoints = [];
+      measureLine = null;
+      measureLayer.clearLayers();
+      updateMeasureInfo();
+    }
+    function setMeasureMode(on) {
+      if (on && addMarkerMode) setAddMarkerMode(false);
+      measureMode = on;
+      [mapWrapEl, document.getElementById('map')].forEach((el) => {
+        if (el) el.classList.toggle('measuring', on);
+      });
+      if (measureBtnEl) measureBtnEl.setAttribute('aria-pressed', String(on));
+      try {
+        if (on) map.doubleClickZoom.disable();
+        else map.doubleClickZoom.enable();
+      } catch (_) { /* doubleClickZoom may be unavailable */ }
+      if (!on) clearMeasurePoints();
+      else {
+        updateMeasureInfo();
+        show('Click the map to add measure points. Press Esc to finish.', 'status');
+      }
+    }
+    if (measureBtnEl) measureBtnEl.addEventListener('click', () => setMeasureMode(!measureMode));
+    if (measureClearBtnEl) measureClearBtnEl.addEventListener('click', () => clearMeasurePoints());
+    map.on('click', (e) => {
+      if (!measureMode) return;
+      measurePoints.push([e.latlng.lat, e.latlng.lng]);
+      renderMeasure();
+    });
+
+    // Esc exits measure mode first, then closes detail, sharing sheet, then panel
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
+      if (measureMode) { setMeasureMode(false); return; }
       if (placeDetailEl && !placeDetailEl.hidden) { hidePlaceDetail(true); return; }
       if (sharingSheetEl && !sharingSheetEl.hidden) { closeSharing(true); return; }
       if (mapPanelEl && mapPanelEl.classList.contains('panel-open')) closePanel(true);

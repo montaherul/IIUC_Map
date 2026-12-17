@@ -60,7 +60,7 @@ const ROUTES = {
   '/profile': 'pages/profile.html',
   '/settings': 'pages/settings.html',
 };
-const ADMIN_PAGES = ['dashboard', 'users', 'campus', 'markers', 'categories', 'locations', 'logs', 'settings', 'system-health'];
+const ADMIN_PAGES = ['dashboard', 'users', 'campus', 'markers', 'categories', 'locations', 'logs', 'settings', 'system-health', 'notices'];
 
 function resolveFile(urlPath) {
   const clean = decodeURIComponent(urlPath.split('?')[0]);
