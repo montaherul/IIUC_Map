@@ -105,11 +105,106 @@
     setDisabled(b.stop, !(s === 'sharing' || s === 'paused'));
   }
 
+  // Searchable multi-select for sharing recipients (Select2-style UX,
+  // vanilla). Wraps the existing native <select multiple>: the select stays
+  // in the DOM (hidden) as the value source, so existing code reading
+  // select.selectedOptions keeps working unchanged.
+  function createRecipientPicker(selectEl) {
+    if (!selectEl || selectEl._picker) return (selectEl && selectEl._picker) || null;
+    var wrap = document.createElement('div');
+    wrap.className = 'recipient-picker';
+    var chips = document.createElement('div');
+    chips.className = 'recipient-chips';
+    chips.hidden = true;
+    var input = document.createElement('input');
+    input.type = 'search';
+    input.className = 'recipient-search';
+    input.placeholder = 'Search people by name…';
+    input.setAttribute('aria-label', 'Search people by name');
+    var list = document.createElement('div');
+    list.className = 'recipient-list';
+    list.hidden = true;
+    list.setAttribute('role', 'listbox');
+    selectEl.hidden = true;
+    wrap.appendChild(chips);
+    wrap.appendChild(input);
+    wrap.appendChild(list);
+    if (selectEl.parentNode) selectEl.parentNode.insertBefore(wrap, selectEl);
+    wrap.appendChild(selectEl);
+
+    function dispatchChange() {
+      try { selectEl.dispatchEvent(new Event('change', { bubbles: true })); } catch (_) {}
+    }
+    function renderList() {
+      var q = input.value.trim().toLowerCase();
+      var opts = Array.prototype.filter.call(selectEl.options, function (o) {
+        return o.value && (!q || o.textContent.toLowerCase().indexOf(q) >= 0);
+      });
+      list.innerHTML = '';
+      if (!opts.length) {
+        var empty = document.createElement('div');
+        empty.className = 'recipient-empty muted';
+        empty.textContent = q ? 'No people match your search.' : 'No other approved users yet.';
+        list.appendChild(empty);
+        return;
+      }
+      opts.forEach(function (o) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'recipient-option';
+        b.setAttribute('role', 'option');
+        b.setAttribute('aria-selected', String(o.selected));
+        b.dataset.value = o.value;
+        b.textContent = o.textContent + (o.selected ? ' ✓' : '');
+        b.addEventListener('mousedown', function (e) { e.preventDefault(); });
+        b.addEventListener('click', function () {
+          o.selected = !o.selected;
+          dispatchChange();
+          sync();
+        });
+        list.appendChild(b);
+      });
+    }
+    function sync() {
+      chips.innerHTML = '';
+      var sel = Array.prototype.filter.call(selectEl.options, function (o) { return o.value && o.selected; });
+      chips.hidden = !sel.length;
+      sel.forEach(function (o) {
+        var chip = document.createElement('span');
+        chip.className = 'recipient-chip';
+        var label = document.createElement('span');
+        label.textContent = o.textContent;
+        chip.appendChild(label);
+        var x = document.createElement('button');
+        x.type = 'button';
+        x.className = 'recipient-chip-remove';
+        x.textContent = '×';
+        x.setAttribute('aria-label', 'Remove ' + o.textContent);
+        x.addEventListener('click', function () {
+          o.selected = false;
+          dispatchChange();
+          sync();
+        });
+        chip.appendChild(x);
+        chips.appendChild(chip);
+      });
+      renderList();
+    }
+    input.addEventListener('focus', function () { renderList(); list.hidden = false; });
+    input.addEventListener('input', function () { renderList(); list.hidden = false; });
+    input.addEventListener('blur', function () { setTimeout(function () { list.hidden = true; }, 120); });
+    var picker = { refresh: sync, input: input, list: list };
+    selectEl._picker = picker;
+    sync();
+    return picker;
+  }
+
   window.IIUCSharing = {
     AUDIENCES: AUDIENCES,
     DEFAULT_AUDIENCE: DEFAULT_AUDIENCE,
     audienceLabel: audienceLabel,
     stateInfo: stateInfo,
     applyButtonStates: applyButtonStates,
+    createRecipientPicker: createRecipientPicker,
   };
 })();

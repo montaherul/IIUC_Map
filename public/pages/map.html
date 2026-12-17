@@ -1452,6 +1452,10 @@
       } catch (e) {
         select.innerHTML = '<option value="" disabled>Recipients unavailable</option>';
       }
+      if (window.IIUCSharing && IIUCSharing.createRecipientPicker) {
+        IIUCSharing.createRecipientPicker(select);
+        if (select._picker) select._picker.refresh();
+      }
     }
 
     function selectedAudienceIds() {
@@ -1463,6 +1467,8 @@
     function setSelectedAudienceIds(ids) {
       const wanted = new Set((ids || []).map(Number));
       Array.from($('#locSelectedUsers')?.options || []).forEach((o) => { o.selected = wanted.has(Number(o.value)); });
+      const selEl = document.getElementById('locSelectedUsers');
+      if (selEl && selEl._picker) selEl._picker.refresh();
     }
 
     function setLocStateBadge(state) {

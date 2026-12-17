@@ -194,12 +194,18 @@
       function setSelectedAudienceIds(ids) {
         const wanted = new Set((ids || []).map(Number));
         Array.from($id('llSelectedUsers')?.options || []).forEach((o) => { o.selected = wanted.has(Number(o.value)); });
+        const selEl = $id('llSelectedUsers');
+        if (selEl && selEl._picker) selEl._picker.refresh();
       }
       async function loadAudienceCandidates() {
         const select = $id('llSelectedUsers');
         try {
           const d = await IIUC.api('/api/v1/location/audience-candidates');
-          candidates = (d && d.data && d.data.items) || [];
+          candidates = ((d && d.data && d.data.items) || []).filter((u) => (
+            u
+            && !/example\.test|iiuc\.local/i.test(String(u.email || ''))
+            && !['Dashboard Test', 'User One', 'User Two'].includes(String(u.display_name || ''))
+          ));
           candidatesById = new Map(candidates.map((u) => [Number(u.id), u]));
           select.innerHTML = candidates.map((u) => '<option value="' + IIUC.esc(u.id) + '">' + IIUC.esc(u.display_name) + ' (' + IIUC.esc(u.role) + ')</option>').join('')
             || '<option value="" disabled>No other approved users yet</option>';
@@ -207,6 +213,10 @@
           candidates = [];
           candidatesById = new Map();
           select.innerHTML = '<option value="" disabled>People list unavailable</option>';
+        }
+        if (window.IIUCSharing && IIUCSharing.createRecipientPicker) {
+          IIUCSharing.createRecipientPicker(select);
+          if (select._picker) select._picker.refresh();
         }
       }
 
