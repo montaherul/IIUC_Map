@@ -78,6 +78,101 @@
   <script>
     const msg = $('#msg');
     function show(t, cls='status'){ msg.textContent=t; msg.className=cls; }
+    function editCategoryDialog(cat){
+      return new Promise((resolve)=>{
+        const previouslyFocused = document.activeElement;
+        const backdrop = document.createElement('div');
+        backdrop.className = 'modal-backdrop';
+        const dialog = document.createElement('div');
+        dialog.className = 'confirm-dialog';
+        dialog.setAttribute('role', 'dialog');
+        dialog.setAttribute('aria-modal', 'true');
+        dialog.setAttribute('aria-label', 'Edit category');
+        const p = document.createElement('p');
+        p.textContent = 'Edit category';
+        const form = document.createElement('form');
+        function field(labelText, control){
+          const label = document.createElement('label');
+          label.textContent = labelText;
+          label.style.cssText = 'display:block;margin-bottom:12px';
+          control.style.cssText = 'width:100%;box-sizing:border-box;margin-top:6px';
+          label.appendChild(control);
+          return label;
+        }
+        const nameInput = document.createElement('input');
+        nameInput.type = 'text';
+        nameInput.name = 'name';
+        nameInput.value = cat.name || '';
+        nameInput.required = true;
+        const kindSelect = document.createElement('select');
+        kindSelect.name = 'kind';
+        ['campus', 'marker'].forEach((k)=>{
+          const opt = document.createElement('option');
+          opt.value = k;
+          opt.textContent = k;
+          kindSelect.appendChild(opt);
+        });
+        kindSelect.value = (cat.kind === 'campus' || cat.kind === 'marker') ? cat.kind : 'campus';
+        const iconInput = document.createElement('input');
+        iconInput.type = 'text';
+        iconInput.name = 'icon';
+        iconInput.value = cat.icon || '';
+        const colourInput = document.createElement('input');
+        colourInput.type = 'text';
+        colourInput.name = 'colour';
+        colourInput.value = cat.colour || '#22c55e';
+        const sortOrderInput = document.createElement('input');
+        sortOrderInput.type = 'number';
+        sortOrderInput.name = 'sortOrder';
+        sortOrderInput.value = cat.sort_order || '0';
+        const actions = document.createElement('div');
+        actions.className = 'confirm-actions';
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'button';
+        cancelBtn.textContent = 'Cancel';
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'submit';
+        saveBtn.className = 'primary';
+        saveBtn.textContent = 'Save';
+        actions.append(cancelBtn, saveBtn);
+        form.append(
+          field('Name', nameInput),
+          field('Kind', kindSelect),
+          field('Icon (name/emoji)', iconInput),
+          field('Colour (hex)', colourInput),
+          field('Sort order', sortOrderInput),
+          actions
+        );
+        dialog.append(p, form);
+        backdrop.appendChild(dialog);
+        let settled = false;
+        const settle = (value)=>{
+          if (settled) return;
+          settled = true;
+          document.removeEventListener('keydown', onKeydown, true);
+          backdrop.remove();
+          if (previouslyFocused && previouslyFocused !== document.body && typeof previouslyFocused.focus === 'function') previouslyFocused.focus();
+          resolve(value);
+        };
+        const onKeydown = (e)=>{ if (e.key === 'Escape'){ e.preventDefault(); settle(null); } };
+        cancelBtn.addEventListener('click', ()=>settle(null));
+        form.addEventListener('submit', (e)=>{
+          e.preventDefault();
+          settle({
+            name: nameInput.value,
+            kind: kindSelect.value,
+            icon: iconInput.value,
+            colour: colourInput.value,
+            sortOrder: sortOrderInput.value,
+          });
+        });
+        backdrop.addEventListener('click', (e)=>{ if (e.target === backdrop) settle(null); });
+        document.addEventListener('keydown', onKeydown, true);
+        document.body.appendChild(backdrop);
+        nameInput.focus();
+      });
+    }
     let pendingDelete = null;
     async function init(){
       try { const shell = await IIUC.renderShell({ requireAuth: true, roles: ['admin'] }); if (shell?.redirected || shell?.denied) return; } catch (_) {}
@@ -147,24 +242,16 @@
         </div>`;
       }).join('')).join('') || '<span class="muted">No categories.</span>';
       document.querySelectorAll('[data-edit]').forEach(btn=>{
-        btn.onclick = ()=>{
+        btn.onclick = async ()=>{
           const c = cats.find(x=>x.id==btn.dataset.edit);
-          const name = prompt('Category name', c.name);
-          if (name === null) return;
-          const kind = prompt('Kind (campus|marker)', c.kind);
-          if (kind === null) return;
-          const icon = prompt('Icon (name or emoji)', c.icon || '');
-          if (icon === null) return;
-          const colour = prompt('Colour (hex)', c.colour || '#22c55e');
-          if (colour === null) return;
-          const sortOrder = prompt('Sort order', c.sort_order || '0');
-          if (sortOrder === null) return;
-          (async ()=>{
-            try{
-              await api(`/api/v1/categories/${c.id}`,{method:'PATCH',body:JSON.stringify({name,kind,icon,colour,sortOrder:Number(sortOrder),isActive:c.is_active})});
-              await loadCategories(); show('Category updated.','status ok'); IIUC.toast('Category updated.', 'success');
-            } catch(e){ show(e.message,'status error'); }
-          })();
+          if (!c) return;
+          const vals = await editCategoryDialog(c);
+          if (vals === null) return;
+          const { name, kind, icon, colour, sortOrder } = vals;
+          try{
+            await api(`/api/v1/categories/${c.id}`,{method:'PATCH',body:JSON.stringify({name,kind,icon,colour,sortOrder:Number(sortOrder),isActive:c.is_active})});
+            await loadCategories(); show('Category updated.','status ok'); IIUC.toast('Category updated.', 'success');
+          } catch(e){ show(e.message,'status error'); }
         };
       });
       document.querySelectorAll('[data-del]').forEach(btn=>{

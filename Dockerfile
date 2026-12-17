@@ -9,7 +9,7 @@ FROM rust:1-bookworm AS build
 WORKDIR /build
 COPY rust-backend/ rust-backend/
 WORKDIR /build/rust-backend
-RUN cargo build --release
+RUN cargo build --release --locked
 
 # ---- Runtime stage ---------------------------------------------------------
 FROM debian:bookworm-slim AS runtime
