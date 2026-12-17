@@ -1218,10 +1218,12 @@
     let demoOn = false;
     let demoTimer = null;
     let demoItemsCache = [];
+    // Demo routes respect the Female Academic Zone: the female demo user
+    // walks roads inside that zone; male demo users never enter it.
     const DEMO_USERS = [
-      { key: 'demo-rafi', displayName: 'Demo · Rafi', speedMps: 1.5 },
-      { key: 'demo-nusrat', displayName: 'Demo · Nusrat', speedMps: 2.4 },
-      { key: 'demo-tanvir', displayName: 'Demo · Tanvir', speedMps: 1.2 },
+      { key: 'demo-rafi', displayName: 'Demo · Rafi', speedMps: 1.5, zone: 'male' },
+      { key: 'demo-nusrat', displayName: 'Demo · Nusrat', speedMps: 2.4, zone: 'female' },
+      { key: 'demo-tanvir', displayName: 'Demo · Tanvir', speedMps: 1.2, zone: 'male' },
     ];
     // Fallback loops (only if real road geometry cannot be loaded).
     const DEMO_FALLBACK_LOOPS = [
@@ -1249,27 +1251,95 @@
       }
       return null;
     }
+    function pointInRing(lat, lng, ring) {
+      let inside = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const yi = ring[i][0], xi = ring[i][1];
+        const yj = ring[j][0], xj = ring[j][1];
+        if (((yi > lat) !== (yj > lat)) && (lng < (xj - xi) * (lat - yi) / (yj - yi) + xi)) inside = !inside;
+      }
+      return inside;
+    }
     function loadDemoRoutes() {
       if (demoRoutesPromise) return demoRoutesPromise;
       demoRoutesPromise = (async () => {
         try {
           const items = await fetchGeojsonCampusItems({});
+          // Female Academic Zone polygons (all matching features) -> rings in [lat,lng]
+          const zoneRings = [];
+          for (const it of items || []) {
+            if (!/female academic/i.test(String(it.name || it.title || ''))) continue;
+            const geo = it.geometry || parseGeo(it);
+            if (!geo) continue;
+            const polys = geo.type === 'Polygon' ? [geo.coordinates] : (geo.type === 'MultiPolygon' ? geo.coordinates : []);
+            for (const poly of polys) {
+              const ring = (poly[0] || []).map((c) => [Number(c[1]), Number(c[0])]).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+              if (ring.length >= 3) zoneRings.push(ring);
+            }
+          }
+          const inZone = (lat, lng) => zoneRings.some((ring) => pointInRing(lat, lng, ring));
+          const roadEntersZone = (pts) => {
+            for (let i = 0; i < pts.length; i++) {
+              if (inZone(pts[i][0], pts[i][1])) return true;
+              if (i > 0) {
+                for (let k = 1; k <= 4; k++) {
+                  const lat = pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * (k / 4);
+                  const lng = pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * (k / 4);
+                  if (inZone(lat, lng)) return true;
+                }
+              }
+            }
+            return false;
+          };
           const roads = [];
           for (const it of items || []) {
             const pts = demoRoutePoints(it.geometry || parseGeo(it));
             if (!pts || pts.length < 2) continue;
             let len = 0;
             for (let i = 1; i < pts.length; i++) len += haversineMeters(pts[i - 1], pts[i]);
-            if (len >= 120) roads.push({ pts, len });
+            if (len >= 120) roads.push({ pts, len, enters: zoneRings.length ? roadEntersZone(pts) : false });
           }
           roads.sort((a, b) => b.len - a.len);
-          const picked = [];
-          for (const r of roads) {
-            if (picked.some((p) => haversineMeters(p.pts[0], r.pts[0]) < 60)) continue;
-            picked.push(r);
-            if (picked.length >= 3) break;
+          const out = DEMO_USERS.map(() => null);
+          // Male demo users: longest roads that never enter the zone.
+          const usedStarts = [];
+          const takeMale = () => {
+            const r = roads.find((c) => !c.enters && !usedStarts.some((p) => haversineMeters(p, c.pts[0]) < 60));
+            if (!r) return null;
+            usedStarts.push(r.pts[0]);
+            return r.pts;
+          };
+          // Female demo user (index 1): longest consecutive in-zone run of the
+          // road with the most in-zone points; walks only inside the zone.
+          const femaleRoute = (() => {
+            let best = null;
+            for (const r of roads) {
+              let run = [];
+              let bestRun = [];
+              for (const p of r.pts) {
+                if (inZone(p[0], p[1])) { run.push(p); if (run.length > bestRun.length) bestRun = run.slice(); }
+                else run = [];
+              }
+              if (bestRun.length >= 2 && (!best || bestRun.length > best.length)) best = bestRun;
+            }
+            return best;
+          })();
+          DEMO_USERS.forEach((u, i) => {
+            if (u.zone === 'female') out[i] = femaleRoute || DEMO_FALLBACK_LOOPS[i];
+            else out[i] = takeMale() || DEMO_FALLBACK_LOOPS[i];
+          });
+          // Fallback loops may cross the zone for male users; if a fallback is
+          // used for a male slot, filter out any of its points inside the zone.
+          if (zoneRings.length) {
+            DEMO_USERS.forEach((u, i) => {
+              if (u.zone !== 'male' || !out[i]) return;
+              if (roadEntersZone(out[i])) {
+                const clipped = out[i].filter((p) => !inZone(p[0], p[1]));
+                if (clipped.length >= 2) out[i] = clipped;
+              }
+            });
           }
-          if (picked.length) return picked.map((r) => r.pts);
+          if (out.some(Boolean)) return out;
         } catch (_) { /* fall through to fallback loops */ }
         return DEMO_FALLBACK_LOOPS;
       })();
