@@ -2105,12 +2105,35 @@
     }
     function getOriginPosition() {
       return new Promise((resolve, reject) => {
-        if (!navigator.geolocation) { reject(new Error('unsupported')); return; }
-        navigator.geolocation.getCurrentPosition(
-          (pos) => resolve([pos.coords.latitude, pos.coords.longitude]),
-          (err) => reject(err),
-          { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
-        );
+        if (!navigator.geolocation) { reject(Object.assign(new Error('unsupported'), { code: 0 })); return; }
+        let settled = false;
+        let watchId = null;
+        const finish = (fn) => (v) => { if (!settled) { settled = true; fn(v); } };
+        const fail = finish(reject);
+        const succeed = finish(resolve);
+        const cleanup = () => { if (watchId != null) { try { navigator.geolocation.clearWatch(watchId); } catch (_) {} } };
+        const timer = setTimeout(() => { cleanup(); fail(Object.assign(new Error('timeout'), { code: 3 })); }, 16000);
+        const doneOk = (ll) => { clearTimeout(timer); cleanup(); succeed(ll); };
+        const doneErr = (e) => { clearTimeout(timer); cleanup(); fail(e); };
+        // Watch-first: on phones a one-shot fix often times out while the
+        // first watch callback succeeds quickly. Fall back to a low-accuracy
+        // one-shot if the watch errors.
+        try {
+          watchId = navigator.geolocation.watchPosition(
+            (pos) => doneOk([pos.coords.latitude, pos.coords.longitude]),
+            () => {
+              cleanup();
+              navigator.geolocation.getCurrentPosition(
+                (pos) => doneOk([pos.coords.latitude, pos.coords.longitude]),
+                (err) => doneErr(err),
+                { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 }
+              );
+            },
+            { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
+          );
+        } catch (e) {
+          doneErr(e);
+        }
       });
     }
     async function requestRoute() {
@@ -2121,8 +2144,16 @@
           origin = await getOriginPosition();
           lastGps = origin;
           if (typeof updateDetailDistance === 'function') updateDetailDistance();
-        } catch (_) {
-          setRouteInfo('Could not get your location. Allow location access, then try Directions again.');
+        } catch (geoErr) {
+          if (!window.isSecureContext || !navigator.geolocation) {
+            setRouteInfo('Location needs a secure connection (HTTPS or localhost). Open the secure link, then try Directions again.');
+          } else if (geoErr && geoErr.code === 3) {
+            setRouteInfo("Couldn't get a GPS fix. Try again near a window or outdoors.");
+          } else if (geoErr && geoErr.code === 1) {
+            setRouteInfo('Location permission was denied. Allow location access for this site, then try Directions again.');
+          } else {
+            setRouteInfo('Could not get your location. Allow location access, then try Directions again.');
+          }
           return;
         }
       }
