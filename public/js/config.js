@@ -94,3 +94,34 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', applyBasePath);
   else applyBasePath();
 })();
+
+// Insecure-origin banner: geolocation (sharing + Directions) is unavailable
+// over plain HTTP on non-localhost hosts. Warn once, slim + dismissible.
+(function () {
+  try {
+    if (window.isSecureContext !== false) return;
+    var host = String((window.location && window.location.hostname) || '').toLowerCase();
+    if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]') return;
+    function showBanner() {
+      if (!document.body || document.querySelector('.insecure-banner')) return;
+      var style = document.createElement('style');
+      style.textContent = '.insecure-banner{position:sticky;top:0;z-index:2000;display:flex;align-items:center;gap:12px;padding:8px 12px;background:var(--surface,#16211C);color:var(--text,#EDE8DF);border-bottom:1px solid var(--border,rgba(237,232,223,.18));font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}.insecure-banner span{flex:1}.insecure-banner button{flex:none;background:transparent;color:inherit;border:1px solid var(--border,rgba(237,232,223,.35));border-radius:6px;padding:2px 10px;cursor:pointer;font:inherit;line-height:1.4}';
+      (document.head || document.body).appendChild(style);
+      var banner = document.createElement('div');
+      banner.className = 'insecure-banner';
+      banner.setAttribute('role', 'note');
+      var text = document.createElement('span');
+      text.textContent = "You're viewing this site over plain HTTP. Location features (sharing + Directions) only work over HTTPS or localhost \u2014 open the HTTPS link to use them.";
+      var closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.textContent = '\u00d7';
+      closeBtn.setAttribute('aria-label', 'Dismiss');
+      closeBtn.addEventListener('click', function () { banner.remove(); });
+      banner.appendChild(text);
+      banner.appendChild(closeBtn);
+      document.body.insertBefore(banner, document.body.firstChild);
+    }
+    if (document.body) showBanner();
+    else document.addEventListener('DOMContentLoaded', showBanner);
+  } catch (_) {}
+})();
