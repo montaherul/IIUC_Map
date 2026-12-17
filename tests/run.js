@@ -369,6 +369,31 @@ async function loginAs(port, email, password) {
     assert.strictEqual(stale.status, 401, 'deleted user session should be invalid');
   });
 
+  await test('notices board: admin creates notice visible to student, empty title rejected, delete removes it', async () => {
+    const adminCookie = await loginAs(port, 'admin@iiuc.test', 'Password123!');
+
+    const bad = await jsonReq(port, 'POST', '/api/v1/admin/notices', { title: '', body: 'Hello' }, adminCookie);
+    assert.strictEqual(bad.status, 400, JSON.stringify(bad.body));
+
+    const created = await jsonReq(port, 'POST', '/api/v1/admin/notices', { title: 'Test Notice', body: 'Hello board' }, adminCookie);
+    assert.strictEqual(created.status, 200, JSON.stringify(created.body));
+    const id = created.body.data.item.id;
+    assert.ok(id, 'notice id missing');
+
+    await seedUser({ email: 'notices-student@iiuc.test', display_name: 'NoticeStudent', role: 'student' });
+    const studentCookie = await loginAs(port, 'notices-student@iiuc.test', 'Password123!');
+    const list = await jsonReq(port, 'GET', '/api/v1/notices', null, studentCookie);
+    assert.strictEqual(list.status, 200, JSON.stringify(list.body));
+    assert.ok(list.body.data.items.some((i) => i.id === id && i.title === 'Test Notice'), 'student should see the notice');
+
+    const del = await jsonReq(port, 'DELETE', `/api/v1/admin/notices/${id}`, null, adminCookie);
+    assert.strictEqual(del.status, 200, JSON.stringify(del.body));
+
+    const after = await jsonReq(port, 'GET', '/api/v1/notices', null, studentCookie);
+    assert.strictEqual(after.status, 200);
+    assert.ok(!after.body.data.items.some((i) => i.id === id), 'deleted notice should no longer be listed');
+  });
+
   await new Promise((resolve) => server.close(resolve));
   try { db.close(); } catch {}
   const failed = results.filter((r) => !r.ok);

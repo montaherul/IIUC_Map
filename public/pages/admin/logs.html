@@ -49,7 +49,7 @@
             <label>From<input id="fFrom" type="datetime-local" /></label>
             <label>To<input id="fTo" type="datetime-local" /></label>
             <label>Limit<select id="fLimit"><option value="50">50</option><option value="100">100</option><option value="200">200</option></select></label>
-            <div style="align-self:end;display:flex;gap:8px"><button class="primary" type="submit">Search</button><button type="button" id="fClear">Clear</button></div>
+            <div style="align-self:end;display:flex;gap:8px"><button class="primary" type="submit">Search</button><button type="button" id="fClear">Clear</button><button type="button" id="exportAuditCsv" class="button secondary" title="Exports the current page">Export CSV</button></div>
           </form>
           <div class="table-wrap"><table id="logsTable">
             <thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Target</th><th>Details</th></tr></thead>
@@ -64,6 +64,7 @@
   <script>
     const msg = $('#msg');
     function show(t, cls='status'){ msg.textContent=t; msg.className=cls; }
+    let auditItems = [];
     async function init(){
       try { const shell = await IIUC.renderShell({ requireAuth: true, roles: ['admin'] }); if (shell?.redirected || shell?.denied) return; } catch (_) {}
       try{
@@ -93,6 +94,7 @@
       const d = await api('/api/v1/audit?' + params.toString());
       const tbody = $('#logsTable tbody');
       const items = d.data.items||[];
+      auditItems = items;
       tbody.innerHTML = items.map(i=>{
         const actor = i.actor_name ? `${i.actor_name} (${i.actor_email || ''})` : (i.actor_email || 'system');
         const details = detailsText(i);
@@ -107,6 +109,29 @@
         </tr>`;
       }).join('') || '<tr><td colspan="5" class="empty">No log entries found.</td></tr>';
     }
+    function csvCell(v){
+      const s = v == null ? '' : String(v);
+      return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }
+    function downloadCsv(filename, rows){
+      const csv = rows.map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+    }
+    $('#exportAuditCsv').onclick = ()=>{
+      const rows = [['created_at','action','actor','target_type','target_id','details'],
+        ...auditItems.map(i => {
+          const actor = i.actor_name ? `${i.actor_name} (${i.actor_email || ''})` : (i.actor_email || 'system');
+          const details = i.details == null ? '' : (typeof i.details === 'object' ? JSON.stringify(i.details) : String(i.details));
+          return [i.created_at, i.action, actor, i.target_type, i.target_id, details];
+        })];
+      downloadCsv('audit-log.csv', rows);
+      IIUC.toast('Audit log exported.', 'success');
+    };
     $('#filterForm').onsubmit = async (e)=>{ e.preventDefault(); await loadLogs(); };
     $('#fClear').onclick = async ()=>{ $('#fAction').value=''; $('#fQ').value=''; $('#fFrom').value=''; $('#fTo').value=''; await loadLogs(); };
     $('#logout').onclick = async ()=>{ try{ await api('/api/v1/auth/logout',{method:'POST'}); location.href=(window.IIUC&&IIUC.appUrl?IIUC.appUrl('/login'):'/login'); } catch(e){ show(e.message,'status error'); } };

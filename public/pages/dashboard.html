@@ -34,6 +34,11 @@
           <div id="dbNotice" aria-live="polite"></div>
         </div>
 
+        <section class="card" aria-label="Places discovered">
+          <p id="dbVisitedText" class="muted" style="margin:0 0 8px">You've discovered 0 places</p>
+          <div id="dbVisitedBarWrap" role="progressbar" aria-label="Places discovered" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="height:8px;border-radius:999px;background:var(--line);overflow:hidden"><div id="dbVisitedBar" style="width:0%;height:100%;background:var(--primary);border-radius:999px"></div></div>
+        </section>
+
         <section class="card" aria-labelledby="dbShareTitle">
           <div class="spread">
             <h3 id="dbShareTitle">Location sharing</h3>
@@ -71,6 +76,11 @@
               <div class="actions"><a class="button secondary" href="/profile">Profile</a></div>
             </article>
           </div>
+        </section>
+
+        <section class="card" id="dbNoticesCard" aria-labelledby="dbNoticesTitle" hidden>
+          <h3 id="dbNoticesTitle">Notices</h3>
+          <div id="dbNoticesList" class="list"></div>
         </section>
 
         <section class="card" aria-labelledby="dbPlacesTitle">
@@ -178,6 +188,62 @@
         }
       });
 
+      let visitedTotal = null;
+      function visitedCount() {
+        try {
+          const raw = localStorage.getItem('iiuc.visitedPlaces');
+          const arr = raw ? JSON.parse(raw) : [];
+          return Array.isArray(arr) ? arr.length : 0;
+        } catch (_) { return 0; }
+      }
+      function updateVisitedProgress(total) {
+        if (typeof total === 'number' && total > 0) visitedTotal = total;
+        const count = visitedCount();
+        const textEl = $id('dbVisitedText');
+        const bar = $id('dbVisitedBar');
+        const wrap = $id('dbVisitedBarWrap');
+        if (textEl) textEl.textContent = visitedTotal ? ("You've discovered " + count + ' of ' + visitedTotal + ' places') : ("You've discovered " + count + ' places');
+        const pct = visitedTotal ? Math.min(100, (count / visitedTotal) * 100) : 0;
+        if (bar) bar.style.width = pct + '%';
+        if (wrap) wrap.setAttribute('aria-valuenow', String(Math.round(pct)));
+      }
+      async function loadVisitedProgress() {
+        if (visitedTotal) { updateVisitedProgress(visitedTotal); return; }
+        try {
+          const res = await IIUC.api('/api/v1/campus?limit=500');
+          const data = res && res.data;
+          const items = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : []);
+          const total = (window.IIUCPlaces && typeof window.IIUCPlaces.curate === 'function') ? window.IIUCPlaces.curate(items).length : items.length;
+          updateVisitedProgress(total || null);
+        } catch (_) {
+          updateVisitedProgress(null);
+        }
+      }
+      async function loadNotices() {
+        const card = $id('dbNoticesCard');
+        const list = $id('dbNoticesList');
+        try {
+          const res = await IIUC.api('/api/v1/notices');
+          const data = res && res.data;
+          const items = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : []);
+          const top = items.slice(0, 5);
+          if (!top.length) { if (card) card.hidden = true; return; }
+          if (list) {
+            list.innerHTML = top.map((n) => {
+              const when = (window.IIUC && IIUC.relativeTime) ? (IIUC.relativeTime(n.created_at) || n.created_at || '') : (n.created_at || '');
+              const titleAttr = (window.IIUC && IIUC.humanTime) ? (IIUC.humanTime(n.created_at) || n.created_at || '') : (n.created_at || '');
+              return '<div><strong>' + IIUC.esc(n.title || '') + '</strong>' +
+                (n.body ? '<div style="white-space:pre-line">' + IIUC.esc(n.body) + '</div>' : '') +
+                (when ? ' <span class="muted" title="' + IIUC.esc(titleAttr) + '">' + IIUC.esc(when) + '</span>' : '') +
+                '</div>';
+            }).join('');
+          }
+          if (card) card.hidden = false;
+        } catch (_) {
+          if (card) card.hidden = true;
+        }
+      }
+
       async function loadPlaces() {
         const list = $id('dbPlacesList');
         $id('dbPlacesNotice').innerHTML = '';
@@ -186,6 +252,8 @@
           const res = await IIUC.api('/api/v1/campus?limit=500');
           const data = res && res.data;
           const items = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : []);
+          const curatedTotal = (window.IIUCPlaces && typeof window.IIUCPlaces.curate === 'function') ? window.IIUCPlaces.curate(items).length : items.length;
+          updateVisitedProgress(curatedTotal || null);
           const places = (window.IIUCPlaces && typeof window.IIUCPlaces.importantPlaces === 'function')
             ? window.IIUCPlaces.importantPlaces(items, 6)
             : items.slice(0, 6);
@@ -206,6 +274,8 @@
 
       await loadStatus();
       await loadPlaces();
+      await loadNotices();
+      await loadVisitedProgress();
     })();
   </script>
 </body>

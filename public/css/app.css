@@ -345,7 +345,7 @@ td.coords, code { font-family: var(--font-mono); font-size: 12px; color: var(--p
 .map-workspace { position:relative; flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; background:var(--bg); }
 .map-workspace .map-wrap { position:relative; flex:1; min-height:0; display:flex; }
 .map-page-shell #map { flex:1 1 auto; width:100%; height:100%; min-height:0; border:0; border-radius:0; }
-.map-wrap.adding-marker, .map-wrap.adding-marker #map, #map.adding-marker, .map-wrap.adding-marker .leaflet-container { cursor:crosshair !important; }
+.map-wrap.adding-marker, .map-wrap.adding-marker #map, #map.adding-marker, .map-wrap.adding-marker .leaflet-container, .map-wrap.measuring, .map-wrap.measuring #map, #map.measuring, .map-wrap.measuring .leaflet-container { cursor:crosshair !important; }
 /* Places panel: overlay slide-over (desktop) / bottom sheet (mobile), hidden by default */
 .map-panel { position:absolute; z-index:1200; top:112px; left:0; bottom:0; width:min(340px, 88vw); display:flex; flex-direction:column; min-height:0; overflow:hidden; border-right:1px solid var(--line); background:var(--panel-solid); box-shadow:18px 0 50px rgba(0,0,0,.35); transform:translateX(-105%); visibility:hidden; transition:transform .25s ease, visibility .25s; }
 .map-panel.panel-open { transform:translateX(0); visibility:visible; }
@@ -415,7 +415,10 @@ td.coords, code { font-family: var(--font-mono); font-size: 12px; color: var(--p
 .map-chip.active { background:var(--primary-soft); color:var(--primary); border-color:var(--primary); }
 .map-floating-controls { position:absolute; z-index:1100; top:12px; right:12px; display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; align-items:center; max-width:min(560px, 62%); }
 .map-floating-controls button { display:inline-flex; align-items:center; gap:6px; box-shadow:0 8px 24px rgba(0,0,0,.3); }
-#placesBtn[aria-expanded="true"], #shareToggleBtn[aria-expanded="true"], #addMarkerBtn[aria-pressed="true"] { background:var(--nav-hover-bg); border-color:var(--accent-border); color:var(--primary); }
+#placesBtn[aria-expanded="true"], #shareToggleBtn[aria-expanded="true"], #addMarkerBtn[aria-pressed="true"], #measureBtn[aria-pressed="true"] { background:var(--nav-hover-bg); border-color:var(--accent-border); color:var(--primary); }
+.measure-info { position:absolute; z-index:1100; top:72px; left:50%; transform:translateX(-50%); display:flex; gap:8px; align-items:center; padding:8px 12px; border:1px solid var(--line); border-radius:999px; background:color-mix(in srgb, var(--panel-solid) 94%, transparent); box-shadow:0 10px 30px rgba(0,0,0,.35); font-size:14px; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.measure-info[hidden] { display:none; }
+.measure-info button { flex:none; padding:4px 10px; font-size:13px; }
 #shareToggleBtn #locStateBadge { flex:none; }
 /* Sharing state dot (text lives in the toggle aria-label, not the badge) */
 .badge--dot { width:10px; min-width:10px; height:10px; padding:0; border-radius:50%; display:inline-block; flex:none; }
@@ -448,6 +451,7 @@ td.coords, code { font-family: var(--font-mono); font-size: 12px; color: var(--p
 .place-detail-actions .button { flex:1 1 auto; text-align:center; }
 .route-mode-btn[aria-pressed="true"] { background:var(--primary-soft); color:var(--primary); border-color:var(--primary); }
 #detailRouteInfo { margin-top:8px; }
+#detailVisited { margin-top:8px; }
 #detailNearbyWrap { margin-top:14px; }
 #detailNearbyWrap h4 { margin:0 0 6px; font-size:14px; }
 .fav-row { display:flex; align-items:center; gap:6px; }
@@ -483,6 +487,7 @@ td.coords, code { font-family: var(--font-mono); font-size: 12px; color: var(--p
   .map-floating-controls { top:68px; right:8px; flex-direction:column; align-items:flex-end; flex-wrap:nowrap; max-width:48vw; }
   .map-floating-controls button { font-size:13px; padding:9px 10px; }
   .tile-control select { min-width:120px; }
+  .measure-info { top:118px; }
   .sharing-sheet { top:auto; bottom:0; left:0; right:0; width:auto; max-height:72vh; border-bottom:0; border-radius:16px 16px 0 0; }
   .place-detail { top:auto; bottom:12px; left:12px; right:12px; width:auto; max-height:42vh; }
   .map-workspace #msg { bottom:12px; }

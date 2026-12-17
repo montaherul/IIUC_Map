@@ -315,6 +315,7 @@
           { label: 'Admin', items: [
             { href: '/admin/dashboard', label: 'Dashboard' },
             { href: '/admin/users', label: 'Users' },
+            { href: '/admin/notices', label: 'Notices' },
             { href: '/admin/campus', label: 'Campus' },
             { href: '/admin/markers', label: 'Markers' },
             { href: '/admin/categories', label: 'Categories' },

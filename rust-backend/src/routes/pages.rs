@@ -25,6 +25,7 @@ const ADMIN_PAGES: &[&str] = &[
     "logs",
     "settings",
     "system-health",
+    "notices",
 ];
 
 pub fn router(state: Arc<AppState>) -> Router {
