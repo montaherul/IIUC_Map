@@ -1219,11 +1219,62 @@
     let demoTimer = null;
     let demoItemsCache = [];
     const DEMO_USERS = [
-      { key: 'demo-rafi', displayName: 'Demo · Rafi', speedMps: 1.5, loop: [[22.4928, 91.7190], [22.4978, 91.7205], [22.4998, 91.7255], [22.4978, 91.7300], [22.4938, 91.7290]] },
-      { key: 'demo-nusrat', displayName: 'Demo · Nusrat', speedMps: 2.4, loop: [[22.4990, 91.7305], [22.4950, 91.7315], [22.4915, 91.7270], [22.4925, 91.7215], [22.4965, 91.7205]] },
-      { key: 'demo-tanvir', displayName: 'Demo · Tanvir', speedMps: 1.2, loop: [[22.4905, 91.7225], [22.4945, 91.7180], [22.4985, 91.7195], [22.4980, 91.7265], [22.4930, 91.7275]] },
+      { key: 'demo-rafi', displayName: 'Demo · Rafi', speedMps: 1.5 },
+      { key: 'demo-nusrat', displayName: 'Demo · Nusrat', speedMps: 2.4 },
+      { key: 'demo-tanvir', displayName: 'Demo · Tanvir', speedMps: 1.2 },
     ];
-    const demoState = DEMO_USERS.map((_, i) => ({ seg: i * 2 % 5, t: 0 }));
+    // Fallback loops (only if real road geometry cannot be loaded).
+    const DEMO_FALLBACK_LOOPS = [
+      [[22.4928, 91.7190], [22.4978, 91.7205], [22.4998, 91.7255], [22.4978, 91.7300], [22.4938, 91.7290]],
+      [[22.4990, 91.7305], [22.4950, 91.7315], [22.4915, 91.7270], [22.4925, 91.7215], [22.4965, 91.7205]],
+      [[22.4905, 91.7225], [22.4945, 91.7180], [22.4985, 91.7195], [22.4980, 91.7265], [22.4930, 91.7275]],
+    ];
+    const demoState = DEMO_USERS.map(() => ({ route: null, seg: 0, t: 0, dir: 1 }));
+    let demoRoutesPromise = null;
+    let demoTickRunning = false;
+    function demoRoutePoints(geo) {
+      if (!geo) return null;
+      const toLatLngs = (coords) => (Array.isArray(coords) ? coords.map((c) => [Number(c[1]), Number(c[0])]).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])) : []);
+      if (geo.type === 'LineString') return toLatLngs(geo.coordinates);
+      if (geo.type === 'MultiLineString' && Array.isArray(geo.coordinates)) {
+        let best = null;
+        let bestLen = -1;
+        for (const part of geo.coordinates) {
+          const pts = toLatLngs(part);
+          let len = 0;
+          for (let i = 1; i < pts.length; i++) len += haversineMeters(pts[i - 1], pts[i]);
+          if (len > bestLen) { bestLen = len; best = pts; }
+        }
+        return best;
+      }
+      return null;
+    }
+    function loadDemoRoutes() {
+      if (demoRoutesPromise) return demoRoutesPromise;
+      demoRoutesPromise = (async () => {
+        try {
+          const items = await fetchGeojsonCampusItems({});
+          const roads = [];
+          for (const it of items || []) {
+            const pts = demoRoutePoints(it.geometry || parseGeo(it));
+            if (!pts || pts.length < 2) continue;
+            let len = 0;
+            for (let i = 1; i < pts.length; i++) len += haversineMeters(pts[i - 1], pts[i]);
+            if (len >= 120) roads.push({ pts, len });
+          }
+          roads.sort((a, b) => b.len - a.len);
+          const picked = [];
+          for (const r of roads) {
+            if (picked.some((p) => haversineMeters(p.pts[0], r.pts[0]) < 60)) continue;
+            picked.push(r);
+            if (picked.length >= 3) break;
+          }
+          if (picked.length) return picked.map((r) => r.pts);
+        } catch (_) { /* fall through to fallback loops */ }
+        return DEMO_FALLBACK_LOOPS;
+      })();
+      return demoRoutesPromise;
+    }
     function animateLiveMarker(marker, target) {
       const start = marker.getLatLng();
       if (start.lat === target[0] && start.lng === target[1]) return;
@@ -1315,23 +1366,54 @@
       }
       updateDetailLiveInfo();
     }
-    function demoTick() {
-      demoItemsCache = DEMO_USERS.map((u, i) => {
-        const st = demoState[i];
-        const a = u.loop[st.seg % u.loop.length];
-        const b = u.loop[(st.seg + 1) % u.loop.length];
-        const segLen = haversineMeters(a, b);
-        if (segLen > 0) {
-          st.t += (u.speedMps * 2) / segLen;
-          while (st.t >= 1) { st.t -= 1; st.seg = (st.seg + 1) % u.loop.length; }
+    async function demoTick() {
+      if (demoTickRunning) return;
+      demoTickRunning = true;
+      try {
+        if (!demoState[0].route) {
+          const routes = await loadDemoRoutes();
+          DEMO_USERS.forEach((u, i) => {
+            const pts = routes[i % routes.length];
+            const st = demoState[i];
+            st.route = pts;
+            st.seg = Math.min(Math.max(0, Math.floor(pts.length * (i / 3))), Math.max(0, pts.length - 2));
+            st.t = 0;
+            st.dir = 1;
+          });
         }
-        const from = u.loop[st.seg % u.loop.length];
-        const to = u.loop[(st.seg + 1) % u.loop.length];
-        const lat = from[0] + (to[0] - from[0]) * st.t;
-        const lng = from[1] + (to[1] - from[1]) * st.t;
-        return { userId: u.key, displayName: u.displayName, role: 'student', audience: 'demo', latitude: lat, longitude: lng, accuracy: 12, recordedAt: new Date().toISOString(), _demo: true };
-      });
-      renderLive(lastRealLiveItems);
+        demoItemsCache = DEMO_USERS.map((u, i) => {
+          const st = demoState[i];
+          const pts = st.route;
+          let remaining = u.speedMps * 2;
+          let guard = 0;
+          while (remaining > 0 && guard++ < 50) {
+            const from = pts[st.seg];
+            const to = pts[st.seg + st.dir];
+            if (!from || !to) { st.dir *= -1; st.t = 0; continue; }
+            const segLen = haversineMeters(from, to);
+            const leftInSeg = segLen * (1 - st.t);
+            if (segLen === 0) { st.seg += st.dir; continue; }
+            if (remaining < leftInSeg) {
+              st.t += remaining / segLen;
+              remaining = 0;
+            } else {
+              remaining -= leftInSeg;
+              st.seg += st.dir;
+              st.t = 0;
+              if (st.seg >= pts.length - 1) { st.seg = pts.length - 1; st.dir = -1; }
+              else if (st.seg <= 0) { st.seg = 0; st.dir = 1; }
+            }
+          }
+          const from = pts[st.seg];
+          const to = pts[st.seg + st.dir] || from;
+          const lat = from[0] + (to[0] - from[0]) * st.t;
+          const lng = from[1] + (to[1] - from[1]) * st.t;
+          return { userId: u.key, displayName: u.displayName, role: 'student', audience: 'demo', latitude: lat, longitude: lng, accuracy: 12, recordedAt: new Date().toISOString(), _demo: true };
+        });
+        renderLive(lastRealLiveItems);
+      } finally {
+        demoTickRunning = false;
+      }
     }
     function setDemoOn(on) {
       demoOn = !!on;
