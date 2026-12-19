@@ -1431,6 +1431,22 @@
       livePosCache.forEach((v, key) => { if (!seen.has(key)) livePosCache.delete(key); });
       liveSpeed.forEach((v, key) => { if (!seen.has(key)) liveSpeed.delete(key); });
       applyLayerToggles();
+      if (currentDetailPlace && currentDetailPlace.userId && placeDetailEl && !placeDetailEl.hidden) {
+        const fresh = all.find((i) => String(i.userId) === String(currentDetailPlace.userId));
+        if (fresh) {
+          const nl = [num(fresh.latitude), num(fresh.longitude)];
+          if (nl[0] != null && nl[1] != null) {
+            detailLatLng = nl;
+            currentDetailPlace.latitude = nl[0];
+            currentDetailPlace.longitude = nl[1];
+            updateDetailDistance();
+          }
+        } else if (followUserId && String(followUserId) === String(currentDetailPlace.userId)) {
+          followUserId = null;
+          const fb = document.getElementById('detailFollowBtn');
+          if (fb) { fb.setAttribute('aria-pressed', 'false'); fb.textContent = 'Follow'; }
+        }
+      }
       if (followUserId && seen.has(followUserId)) {
         const target = all.find((i) => String(i.userId) === String(followUserId));
         if (target) map.panTo([num(target.latitude), num(target.longitude)], { animate: true });
@@ -1993,6 +2009,7 @@
       if (!el) return;
       if (!lastGps || !detailLatLng) {
         el.hidden = true; el.textContent = '';
+        if (personLine) { routeLayer.removeLayer(personLine); personLine = null; }
         checkInCurrentPlace();
         updateDetailDirections();
         renderDetailNearby();
@@ -2000,6 +2017,17 @@
       }
       el.textContent = `${formatDistance(haversineMeters(lastGps, detailLatLng))} away`;
       el.hidden = false;
+      // Person-to-person distance line (viewer -> live user), live users only.
+      if (currentDetailPlace && currentDetailPlace.userId) {
+        if (!personLine) {
+          personLine = L.polyline([lastGps, detailLatLng], { color: '#d97b5b', weight: 3, opacity: 0.8, dashArray: '6 6' }).addTo(routeLayer);
+        } else {
+          personLine.setLatLngs([lastGps, detailLatLng]);
+        }
+      } else if (personLine) {
+        routeLayer.removeLayer(personLine);
+        personLine = null;
+      }
       checkInCurrentPlace();
       updateDetailDirections();
       renderDetailNearby();
@@ -2040,6 +2068,7 @@
     let currentDetailPlace = null;
     let routeMode = 'driving';
     let routeLine = null;
+    let personLine = null;
     let currentNearbyItems = [];
     function readStoredPlaces(key) {
       try {
@@ -2094,6 +2123,7 @@
     }
     function clearRoute() {
       routeLine = null;
+      personLine = null;
       if (typeof routeLayer !== 'undefined' && routeLayer) routeLayer.clearLayers();
       setRouteInfo('');
     }
