@@ -118,14 +118,26 @@
       let ownMarker = null;
       let visibleLayer = null;
       let firstFixDone = false;
+      let previewTileLayer = null;
       function initMapPreview() {
         if (typeof L === 'undefined') return;
         map = L.map('map').setView([22.4966, 91.7214], 16);
-        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          maxZoom: 19,
-          attribution: '&copy; OpenStreetMap contributors',
-        }).addTo(map);
+        const dark = document.documentElement && document.documentElement.dataset && document.documentElement.dataset.theme === 'dark';
+        const tileOpts = { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' };
+        if (dark) tileOpts.className = 'dark-tiles';
+        previewTileLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', tileOpts).addTo(map);
         visibleLayer = L.layerGroup().addTo(map);
+        window.addEventListener('iiuc-themechange', (event) => {
+          if (!map || !previewTileLayer) return;
+          const effective = (event && event.detail && event.detail.effective) || (document.documentElement.dataset || {}).theme;
+          const center = map.getCenter();
+          const zoom = map.getZoom();
+          map.removeLayer(previewTileLayer);
+          const swapOpts = { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' };
+          if (effective === 'dark') swapOpts.className = 'dark-tiles';
+          previewTileLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', swapOpts).addTo(map);
+          map.setView(center, zoom, { animate: false });
+        });
       }
       function updateOwnMarker(lat, lng) {
         if (!map || typeof L === 'undefined') return;
